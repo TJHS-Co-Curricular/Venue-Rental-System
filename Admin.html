@@ -167,6 +167,199 @@
       vertical-align: middle;
       border: 1px solid rgba(0, 0, 0, 0.15);
     }
+
+    /* 🗓️ 管理端矩阵（am- 开头）：版面跟矩阵总表一样，每行一个场地、每列一天。
+       假期颜色跟三个公众页面一致：格子 #fff59d、表头 #fde047、文字 #854d0e */
+    .am-wrap {
+      max-height: 72vh;
+      overflow: auto;
+      border: 1px solid #dee2e6;
+      border-radius: 6px;
+      background: #fff;
+      user-select: none;
+    }
+
+    .am-table {
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 12px;
+    }
+
+    .am-table th,
+    .am-table td {
+      border-right: 1px solid #e5e7eb;
+      border-bottom: 1px solid #e5e7eb;
+      text-align: center;
+      vertical-align: middle;
+      padding: 0;
+      height: 28px;
+      white-space: nowrap;
+    }
+
+    .am-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background: #f1f5f9;
+      font-weight: 600;
+      font-size: 11px;
+      line-height: 1.15;
+      padding: 3px 0;
+      border-bottom: 2px solid #cbd5e1;
+    }
+
+    .am-day {
+      width: 24px;
+      min-width: 24px;
+      max-width: 24px;
+    }
+
+    .am-sticky-1 {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: #fafbfd;
+      box-sizing: border-box;
+      width: 56px;
+      min-width: 56px;
+      max-width: 56px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 600;
+      padding: 0 4px !important;
+    }
+
+    .am-sticky-2 {
+      position: sticky;
+      left: 56px;
+      z-index: 2;
+      background: #fafbfd;
+      min-width: 64px;
+      max-width: 96px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: left !important;
+      padding: 0 6px !important;
+      color: #64748b;
+      box-shadow: 2px 0 3px rgba(15, 23, 42, 0.06);
+    }
+
+    .am-table thead th.am-sticky-1,
+    .am-table thead th.am-sticky-2 {
+      z-index: 4;
+      background: #f1f5f9;
+    }
+
+    .am-table tbody tr:hover td.am-sticky-1,
+    .am-table tbody tr:hover td.am-sticky-2 {
+      background: #eef3ff;
+    }
+
+    .am-cell {
+      position: relative;
+      cursor: cell;
+    }
+
+    .am-cell:hover {
+      outline: 2px solid #0d6efd;
+      outline-offset: -2px;
+    }
+
+    .am-weekend {
+      background: #fff5f6;
+    }
+
+    .am-today {
+      background: #eef4ff;
+    }
+
+    .am-holiday {
+      background: #fff59d;
+    }
+
+    .am-table thead th.am-weekend-h {
+      background: #ffe4e8;
+      color: #c0284a;
+    }
+
+    .am-table thead th.am-holiday-h {
+      background: #fde047;
+      color: #854d0e;
+    }
+
+    .am-table thead th.am-today-h {
+      background: #0d6efd;
+      color: #fff;
+    }
+
+    .am-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #0d6efd;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .am-status-icon {
+      position: absolute;
+      top: 0;
+      right: 1px;
+      font-size: 9px;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    /* 选中范围用 ::after 盖一层，不跟单位颜色（inline !important）、特殊状态内框抢 background / box-shadow */
+    .am-selected::after,
+    .am-drag::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .am-selected::after {
+      background: rgba(13, 110, 253, 0.2);
+      border: 2px solid #0d6efd;
+    }
+
+    .am-selected.am-booked::after {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: #d97706;
+    }
+
+    .am-drag::after {
+      background: rgba(25, 135, 84, 0.28);
+      border: 2px solid #198754;
+    }
+
+    .am-legend {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      vertical-align: -1px;
+      margin: 0 2px 0 6px;
+      border: 2px solid #0d6efd;
+      background: rgba(13, 110, 253, 0.2);
+    }
+
+    .am-legend-warn {
+      border-color: #d97706;
+      background: rgba(245, 158, 11, 0.25);
+    }
+
+    .am-rec-block + .am-rec-block {
+      border-top: 1px solid #dee2e6;
+      margin-top: 12px;
+      padding-top: 12px;
+    }
   </style>
 </head>
 
@@ -200,7 +393,8 @@
     </div>
 
     <div class="row">
-      <div class="col-xl-4 col-lg-5 mb-4">
+      <!-- 🗓️ 矩阵模式时左栏变窄（col-xl-3），让右边的矩阵放得下整个月；切换在 setAdminView() -->
+      <div class="col-xl-4 col-lg-5 mb-4" id="leftCol">
         <div class="card shadow-sm">
           <div class="card-header bg-primary text-white fw-bold" id="formTitle">新建借用申请</div>
           <div class="card-body">
@@ -316,8 +510,60 @@
         </div>
       </div>
 
-      <div class="col-xl-8 col-lg-7">
-        <div class="card shadow-sm">
+      <div class="col-xl-8 col-lg-7" id="rightCol">
+        <!-- 🗓️ 右边可以切换「矩阵」（跟矩阵总表一样：每行一个场地、每列一天）或「列表」（一行一条记录） -->
+        <div class="d-flex align-items-center mb-2 gap-2">
+          <div class="btn-group btn-group-sm" role="group" aria-label="切换显示方式">
+            <button type="button" class="btn btn-outline-dark fw-bold" id="viewMatrixBtn"
+              onclick="setAdminView('matrix')">🗓️ 矩阵</button>
+            <button type="button" class="btn btn-outline-dark fw-bold" id="viewListBtn"
+              onclick="setAdminView('list')">📋 列表</button>
+          </div>
+        </div>
+        <div class="card shadow-sm d-none" id="matrixCard">
+          <div
+            class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <span class="fw-bold">借用矩阵</span>
+              <button type="button" class="btn btn-outline-light btn-xs" onclick="shiftMatrixMonth(-1)">‹ 上个月</button>
+              <span class="fw-bold" id="matrixMonthLabel"></span>
+              <button type="button" class="btn btn-outline-light btn-xs" onclick="shiftMatrixMonth(1)">下个月 ›</button>
+              <button type="button" class="btn btn-outline-light btn-xs" onclick="goMatrixThisMonth()">本月</button>
+              <span class="badge bg-secondary" id="matrixStatusNote" style="font-size: 11px;"></span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <select id="matrixBlockFilter" class="form-select form-select-sm" style="width:auto;"
+                onchange="renderAdminMatrix()">
+                <option value="ALL">全部场地</option>
+              </select>
+              <input type="text" id="matrixSearchInput" class="form-control form-control-sm" style="width:130px;"
+                placeholder="🔍 场地关键字" oninput="renderAdminMatrix()">
+              <button type="button" class="btn btn-outline-light btn-sm" title="重新读取这个月"
+                onclick="loadMatrixMonth()">🔄</button>
+            </div>
+          </div>
+          <div class="card-body p-2">
+            <div class="small text-muted mb-2">
+              👆 <b>点空格子</b> = 在左边表单填好这个场地和日期；<b>点有记录的格子</b> = 查看、修改、删除；
+              <b>按住拖动</b> = 一次选好多个场地 × 连续几天（也可以直接用来标 🚧 特殊状态）。
+              <span class="am-legend am-legend-selected"></span>蓝框 = 左边表单现在要提交的范围；
+              <span class="am-legend am-legend-warn"></span>橙框 = 范围里已经有借用（时段重叠会被系统拦下）。
+            </div>
+            <div class="am-wrap" id="matrixWrap">
+              <table class="am-table">
+                <thead>
+                  <tr id="matrixHead"></tr>
+                </thead>
+                <tbody id="matrixBody">
+                  <tr>
+                    <td class="text-muted text-center py-4 px-4">正在载入...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="card shadow-sm" id="listCard">
           <div
             class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
             <div class="d-flex align-items-center">
@@ -480,6 +726,23 @@
             </div>
             <div class="small text-secondary mt-2" id="announcementEditorStatus"></div>
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 🗓️ 矩阵模式：点有记录的格子弹出这一格的明细（内容由 openMatrixCellModal() 用 DOM 建立） -->
+  <div class="modal fade" id="matrixCellModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header py-2">
+          <h6 class="modal-title fw-bold" id="matrixCellModalTitle"></h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body" id="matrixCellModalBody"></div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-success btn-sm fw-bold" id="matrixCellAddBtn">➕ 在这一格新增借用</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">关闭</button>
         </div>
       </div>
     </div>
@@ -712,6 +975,12 @@
       loadSpecialStatusTypes();
       loadSpecialStatusList();
       loadAnnouncementEditor();
+      loadMatrixConfig();
+      let savedView = 'matrix';
+      try {
+        savedView = localStorage.getItem('adminView') || 'matrix';
+      } catch (e) {}
+      setAdminView(savedView);
     });
 
     // 📢 矩阵总表公告栏：内容实际存在《公告栏》工作表 A2 格（跟 Table.html 读取的是
@@ -791,6 +1060,7 @@
         .withSuccessHandler(function (list) {
           specialStatusTypes = list || [];
           renderSpecialStatusChips();
+          if (matrixLoaded) renderAdminMatrix();
         })
         .withFailureHandler(function () {
           specialStatusTypes = [];
@@ -894,7 +1164,9 @@
     function loadSpecialStatusList() {
       google.script.run
         .withSuccessHandler(function (list) {
-          renderSpecialStatusTable(list || []);
+          specialStatusAll = list || [];
+          renderSpecialStatusTable(specialStatusAll);
+          if (matrixLoaded) renderAdminMatrix();
         })
         .withFailureHandler(function () {
           renderSpecialStatusTable([]);
@@ -1050,6 +1322,8 @@
 
           renderVenueGridTiles();
           loadData();
+          buildMatrixBlockFilter();
+          if (adminView === 'matrix') loadMatrixMonth();
         })
         .withFailureHandler(function (err) {
           document.getElementById('venueCheckboxContainer').innerHTML =
@@ -1202,6 +1476,8 @@
           });
           renderTable(data);
           showLoading(false);
+          // 🗓️ 新增/修改/删除之后都会走这里，矩阵也跟着重新读取这个月（不显示遮罩）
+          if (matrixLoaded) loadMatrixMonth(true);
         })
         .withFailureHandler(function (err) {
           showPageError('⚠️ 借用记录载入失败：' + formatOpError(err), loadData);
@@ -1419,7 +1695,7 @@
     function monthHintsForIds(ids) {
       const idSet = new Set(ids);
       const months = new Set();
-      rawData.forEach(item => {
+      rawData.concat(matrixRecords).forEach(item => {
         if (idSet.has(item.ID)) {
           const mk = recordMonthKey(item);
           if (mk) months.add(mk);
@@ -1562,7 +1838,7 @@
           })
           .updateBatch(batchEdit.timestamp, batchEdit.ids, record);
       } else if (id) {
-        const original = rawData.find(x => x.ID === id);
+        const original = findRecordById(id);
         google.script.run
           .withSuccessHandler(function () {
             endWrite();
@@ -1622,7 +1898,7 @@
     }
 
     function editRow(id) {
-      const item = rawData.find(x => x.ID === id);
+      const item = findRecordById(id);
       if (!item) return;
       exitBatchEditMode();
       isEditMode = true; // 🛡️ 进入编辑模式：场地锁定为单选
@@ -1665,6 +1941,7 @@
       document.getElementById('dateLabel').innerText = "场地使用日期";
       document.getElementById('venueLabel').innerText = "借用场地 (修改单笔模式)";
       renderTable(rawData);
+      updateMatrixSelectionHighlight();
     }
 
     // ✏️ 整批编辑：先向后端读出整批（整批可能超出目前列表的资料范围，所以不能只看 rawData）
@@ -1772,6 +2049,7 @@
       document.getElementById('dateLabel').innerText = "场地使用日期 (开始)";
       document.getElementById('venueLabel').innerText = "借用场地 (整批修改，可多选)";
       document.getElementById('formTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      updateMatrixSelectionHighlight();
     }
 
     function exitBatchEditMode() {
@@ -1821,6 +2099,7 @@
       document.getElementById('dateLabel').innerText = "场地使用日期 (开始)";
       document.getElementById('venueLabel').innerText = "借用场地 (可多选)";
       renderTable(rawData);
+      updateMatrixSelectionHighlight();
     }
 
     // 🆕 点击"📅 日历视图"/"📊 总表视图"标签直接在新窗口打开对应链接，不用先复制再手动贴到新分页
@@ -1839,6 +2118,479 @@
         document.getElementById('loadingText').innerText = msg;
       }
     }
+
+    // ==========================================
+    // 🗓️ 矩阵模式：跟矩阵总表一样的版面（每行一个场地、每列一天），直接在格子上操作
+    // - 点空格子：左边表单带入这个场地和日期（活动/单位/时间保留上次填的，方便连续登记）
+    // - 点有记录的格子：弹出明细，可以修改 / 整批修改 / 删除 / 取消特殊状态
+    // - 按住拖动：选一个长方形（几个场地 × 连续几天），带入表单的场地和开始/结束日期
+    // 资料：这个月的借用记录另外用 readRecordsForMonth 读（不受「资料范围」影响）；
+    // 特殊状态用管理端本来就有的 readSpecialStatusList。写入一律走表单原本的流程，后端不变。
+    // ==========================================
+    let adminView = 'matrix';
+    let matrixMonth = localTodayIso().substring(0, 7);
+    let matrixRecords = [];
+    let matrixLoaded = false;
+    let matrixLoadError = '';
+    let matrixRequestSeq = 0;
+    let matrixRecordIndex = new Map(); // "yyyy-MM-dd|场地编号" → 借用记录数组
+    let matrixStatusIndex = new Map(); // "yyyy-MM-dd|场地编号" → 特殊状态数组
+    let matrixVenues = []; // 目前矩阵显示的场地（筛选后、按《场地编号》顺序），拖选按这个顺序算范围
+    let specialStatusAll = []; // readSpecialStatusList 的结果（含 id，取消状态要用）
+    let unitColorMap = new Map();
+    let holidaySettings = [];
+    let matrixDrag = null; // 拖选中：{ r0, d0, r1, d1, startCell }
+    const MATRIX_WEEKDAY_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
+    const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+    // 记录可能在列表（rawData，受「资料范围」影响）或矩阵（这个月）里，两边都找
+    function findRecordById(id) {
+      return rawData.find(x => x.ID === id) || matrixRecords.find(x => x.ID === id) || null;
+    }
+
+    function setAdminView(view) {
+      adminView = view === 'list' ? 'list' : 'matrix';
+      try {
+        localStorage.setItem('adminView', adminView);
+      } catch (e) {}
+      const isMatrix = adminView === 'matrix';
+      document.getElementById('matrixCard').classList.toggle('d-none', !isMatrix);
+      document.getElementById('listCard').classList.toggle('d-none', isMatrix);
+      document.getElementById('viewMatrixBtn').classList.toggle('active', isMatrix);
+      document.getElementById('viewListBtn').classList.toggle('active', !isMatrix);
+      document.getElementById('leftCol').className = isMatrix ? 'col-xl-3 col-lg-4 mb-4' : 'col-xl-4 col-lg-5 mb-4';
+      document.getElementById('rightCol').className = isMatrix ? 'col-xl-9 col-lg-8' : 'col-xl-8 col-lg-7';
+      if (isMatrix && !matrixLoaded && venueOptions.length > 0) loadMatrixMonth();
+    }
+
+    // 单位颜色、假期设定：只在打开页面时读一次（后端本来就有 5 分钟缓存）
+    function loadMatrixConfig() {
+      google.script.run
+        .withSuccessHandler(function (list) {
+          unitColorMap = new Map((list || []).map(item => [String(item.unit || '').trim(), item.color]));
+          if (matrixLoaded) renderAdminMatrix();
+        })
+        .withFailureHandler(function () {})
+        .getUnitColorMap();
+      google.script.run
+        .withSuccessHandler(function (list) {
+          holidaySettings = list || [];
+          if (matrixLoaded) renderAdminMatrix();
+        })
+        .withFailureHandler(function () {})
+        .getHolidaySettings();
+    }
+
+    function buildMatrixBlockFilter() {
+      const sel = document.getElementById('matrixBlockFilter');
+      sel.innerHTML = '<option value="ALL">全部场地</option>';
+      BLOCK_GROUP_ORDER.forEach(key => {
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = key === 'OTHER' ? '其它' : BLOCK_GROUP_LABELS[key];
+        sel.appendChild(opt);
+      });
+    }
+
+    function getMatrixFilteredVenues() {
+      const block = document.getElementById('matrixBlockFilter').value || 'ALL';
+      const q = document.getElementById('matrixSearchInput').value.trim().toLowerCase();
+      return venueOptions.filter(v => {
+        const code = String(v.code || '').trim();
+        const name = String(v.name || '').trim();
+        if (!code) return false;
+        if (block !== 'ALL' && getBlockGroupKey(code, name) !== block) return false;
+        return q === '' || code.toLowerCase().includes(q) || name.toLowerCase().includes(q);
+      });
+    }
+
+    function updateMatrixMonthLabel() {
+      const [y, m] = matrixMonth.split('-').map(Number);
+      document.getElementById('matrixMonthLabel').textContent = `${y}年${m}月`;
+    }
+
+    function setMatrixNote(text) {
+      document.getElementById('matrixStatusNote').textContent = text;
+    }
+
+    function shiftMatrixMonth(delta) {
+      const [y, m] = matrixMonth.split('-').map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      matrixMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      loadMatrixMonth();
+    }
+
+    function goMatrixThisMonth() {
+      matrixMonth = localTodayIso().substring(0, 7);
+      loadMatrixMonth();
+    }
+
+    // silent = 写入后的背景刷新：不清空画面，读取中照样可以看
+    function loadMatrixMonth(silent) {
+      const monthKey = matrixMonth;
+      const mySeq = ++matrixRequestSeq; // 回应回来前又换了月份，旧回应直接丢掉
+      updateMatrixMonthLabel();
+      setMatrixNote('读取中...');
+      if (!silent) {
+        document.getElementById('matrixHead').innerHTML = '';
+        document.getElementById('matrixBody').innerHTML =
+          '<tr><td class="text-muted text-center py-4 px-4">正在读取这个月的借用记录...</td></tr>';
+      }
+      google.script.run
+        .withSuccessHandler(function (records) {
+          if (mySeq !== matrixRequestSeq) return;
+          matrixRecords = records || [];
+          matrixLoaded = true;
+          matrixLoadError = '';
+          setMatrixNote(`这个月 ${matrixRecords.length} 条借用`);
+          renderAdminMatrix();
+        })
+        .withFailureHandler(function (err) {
+          if (mySeq !== matrixRequestSeq) return;
+          matrixLoaded = true;
+          matrixLoadError = '⚠️ 这个月的借用记录读取失败：' + formatOpError(err);
+          setMatrixNote('');
+          renderAdminMatrix();
+        })
+        .readRecordsForMonth(monthKey);
+    }
+
+    function getHolidayDaysForMonth(monthNum, daysInMonth) {
+      const days = new Set();
+      holidaySettings.forEach(h => {
+        if (Number(h.month) !== monthNum) return;
+        const from = Math.max(1, Number(h.start));
+        const to = Math.min(daysInMonth, Number(h.end));
+        for (let d = from; d <= to; d++) days.add(d);
+      });
+      return days;
+    }
+
+    function buildMatrixIndexes() {
+      // 兼容旧资料：「场地」栏可能存的是场地名称，先对回场地编号
+      const codeLookup = new Map();
+      venueOptions.forEach(v => {
+        const code = String(v.code || '').trim();
+        const name = String(v.name || '').trim();
+        if (!code) return;
+        codeLookup.set(code, code);
+        if (name && !codeLookup.has(name)) codeLookup.set(name, code);
+      });
+      matrixRecordIndex = new Map();
+      matrixRecords.forEach(r => {
+        const raw = String(r.场地 || '').trim();
+        const key = (r.使用日期 || '') + '|' + (codeLookup.get(raw) || raw);
+        if (!matrixRecordIndex.has(key)) matrixRecordIndex.set(key, []);
+        matrixRecordIndex.get(key).push(r);
+      });
+      matrixRecordIndex.forEach(list => list.sort((a, b) =>
+        String(a['时间(开始)'] || a.时间 || '').localeCompare(String(b['时间(开始)'] || b.时间 || ''))));
+      matrixStatusIndex = new Map();
+      specialStatusAll.forEach(s => {
+        if (!s.date || s.date.substring(0, 7) !== matrixMonth) return;
+        const key = s.date + '|' + s.venueCode;
+        if (!matrixStatusIndex.has(key)) matrixStatusIndex.set(key, []);
+        matrixStatusIndex.get(key).push(s);
+      });
+    }
+
+    function statusColorOf(name) {
+      const t = specialStatusTypes.find(x => x.name === name);
+      return t && HEX_COLOR_RE.test(t.color) ? t.color : '#f59e0b';
+    }
+
+    function recordTimeText(r) {
+      if (r['时间(开始)'] || r['时间(结束)']) return `${r['时间(开始)'] || ''}-${r['时间(结束)'] || ''}`;
+      return r.时间 || '';
+    }
+
+    function renderAdminMatrix() {
+      const head = document.getElementById('matrixHead');
+      const body = document.getElementById('matrixBody');
+      updateMatrixMonthLabel();
+      const [y, m] = matrixMonth.split('-').map(Number);
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const holidayDays = getHolidayDaysForMonth(m, daysInMonth);
+      const todayIso = localTodayIso();
+      const dayInfo = [];
+      let headHtml = '<th class="am-sticky-1">编号</th><th class="am-sticky-2">名称</th>';
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${matrixMonth}-${String(d).padStart(2, '0')}`;
+        const dow = new Date(y, m - 1, d).getDay();
+        const info = { d, iso, dow, weekend: dow === 0 || dow === 6, holiday: holidayDays.has(d), today: iso === todayIso };
+        dayInfo.push(info);
+        let cls = 'am-day';
+        if (info.today) cls += ' am-today-h';
+        else if (info.holiday) cls += ' am-holiday-h';
+        else if (info.weekend) cls += ' am-weekend-h';
+        headHtml += `<th class="${cls}"${info.holiday ? ' title="🏖️ 假期"' : ''}>${d}<br>${MATRIX_WEEKDAY_SHORT[dow]}</th>`;
+      }
+      head.innerHTML = headHtml;
+
+      if (matrixLoadError) {
+        body.innerHTML = `<tr><td colspan="${daysInMonth + 2}" class="text-danger text-center py-4">${escapeHtml(matrixLoadError)}
+          <button type="button" class="btn btn-sm btn-outline-danger ms-2" id="matrixRetryBtn">🔄 重试</button></td></tr>`;
+        document.getElementById('matrixRetryBtn').addEventListener('click', () => loadMatrixMonth());
+        return;
+      }
+      matrixVenues = getMatrixFilteredVenues();
+      if (matrixVenues.length === 0) {
+        body.innerHTML = `<tr><td colspan="${daysInMonth + 2}" class="text-muted text-center py-4">没有符合筛选条件的场地</td></tr>`;
+        return;
+      }
+      buildMatrixIndexes();
+
+      const rows = [];
+      matrixVenues.forEach((v, rowIdx) => {
+        const code = String(v.code || '').trim();
+        const name = String(v.name || '').trim();
+        const codeSafe = escapeHtml(code);
+        let html = `<tr><td class="am-sticky-1" title="${codeSafe}">${codeSafe}</td>` +
+          `<td class="am-sticky-2" title="${escapeHtml(name)}">${escapeHtml(name)}</td>`;
+        dayInfo.forEach(info => {
+          const key = info.iso + '|' + code;
+          const recs = matrixRecordIndex.get(key) || [];
+          const stats = matrixStatusIndex.get(key) || [];
+          const cls = ['am-cell'];
+          if (info.weekend) cls.push('am-weekend');
+          if (info.today) cls.push('am-today');
+          if (info.holiday) cls.push('am-holiday');
+          const style = [];
+          const titleLines = [];
+          let inner = '';
+          if (recs.length > 0) {
+            cls.push('am-booked');
+            // 单位颜色跟矩阵总表一样；同一格有几个不同单位就用斜向分段
+            const colors = [];
+            recs.forEach(r => {
+              const c = unitColorMap.get(String(r.单位 || '').trim());
+              if (c && HEX_COLOR_RE.test(c) && colors.indexOf(c) === -1) colors.push(c);
+              titleLines.push(`${recordTimeText(r)} ${r.活动 || ''}（${r.单位 || ''}）`);
+            });
+            if (colors.length === 1) {
+              style.push(`background-color:${colors[0]} !important`);
+            } else if (colors.length > 1) {
+              const n = colors.length;
+              const stops = colors.map((c, i) =>
+                `${c} ${(i / n * 100).toFixed(2)}%, ${c} ${((i + 1) / n * 100).toFixed(2)}%`).join(', ');
+              style.push(`background-image:linear-gradient(135deg, ${stops}) !important`);
+            }
+            inner = `<span class="am-badge">${recs.length > 1 ? recs.length : '✔'}</span>`;
+          }
+          if (stats.length > 0) {
+            const c = statusColorOf(stats[0].status);
+            style.push(`box-shadow:inset 0 0 0 3px ${c}`);
+            if (recs.length === 0) style.push(`background-color:${c}26 !important`);
+            titleLines.unshift('🚧 ' + stats.map(s => s.status).join('、'));
+            inner += '<span class="am-status-icon">🚧</span>';
+          }
+          const titleAttr = titleLines.length ? ` title="${titleLines.map(escapeHtml).join('&#10;')}"` : '';
+          const styleAttr = style.length ? ` style="${style.join('; ')}"` : '';
+          html += `<td class="${cls.join(' ')}"${styleAttr}${titleAttr} data-venue="${codeSafe}" data-date="${info.iso}"` +
+            ` data-dow="${info.dow}" data-row="${rowIdx}" data-day="${info.d}">${inner}</td>`;
+        });
+        rows.push(html + '</tr>');
+      });
+      body.innerHTML = rows.join('');
+      updateMatrixSelectionHighlight();
+    }
+
+    // 蓝框 = 左边表单目前会提交的「场地 × 日期」（跟着勾选场地、日期、按星期重复即时更新）
+    function updateMatrixSelectionHighlight() {
+      const body = document.getElementById('matrixBody');
+      if (!body) return;
+      const start = document.getElementById('useDate').value;
+      const editing = !!document.getElementById('recordId').value;
+      const end = (!editing && document.getElementById('endDate').value) || start;
+      const recurOn = !editing && document.getElementById('recurModeCheckbox').checked && recurSelectedWeekdays.size > 0;
+      body.querySelectorAll('td.am-cell').forEach(td => {
+        const on = !!start && globalSelectedVenues.has(td.dataset.venue) &&
+          td.dataset.date >= start && td.dataset.date <= end &&
+          (!recurOn || recurSelectedWeekdays.has(Number(td.dataset.dow)));
+        td.classList.toggle('am-selected', on);
+      });
+    }
+
+    function paintMatrixDrag() {
+      const body = document.getElementById('matrixBody');
+      const r0 = Math.min(matrixDrag.r0, matrixDrag.r1), r1 = Math.max(matrixDrag.r0, matrixDrag.r1);
+      const d0 = Math.min(matrixDrag.d0, matrixDrag.d1), d1 = Math.max(matrixDrag.d0, matrixDrag.d1);
+      body.querySelectorAll('td.am-cell').forEach(td => {
+        const r = Number(td.dataset.row), d = Number(td.dataset.day);
+        td.classList.toggle('am-drag', r >= r0 && r <= r1 && d >= d0 && d <= d1);
+      });
+    }
+
+    function clearMatrixDrag() {
+      document.querySelectorAll('#matrixBody td.am-drag').forEach(td => td.classList.remove('am-drag'));
+    }
+
+    // 把矩阵选到的格子带进左边表单（新增模式）。活动/单位/时间保留，方便连续登记好几笔
+    function applyMatrixSelectionToForm(venueCodes, startIso, endIso) {
+      if (writeInFlight) return;
+      if (isEditMode || batchEdit) {
+        if (!confirm('左边正在修改记录。要放弃这次修改，改成用选中的格子新增借用吗？')) return;
+        resetForm();
+      }
+      globalSelectedVenues.clear();
+      venueCodes.forEach(c => globalSelectedVenues.add(c));
+      activeSearchQuery = '';
+      document.getElementById('venueSearchInput').value = '';
+      handleBlockFilterChange('ALL'); // 重画场地方块，勾选状态照 globalSelectedVenues
+      document.getElementById('useDate').value = startIso;
+      document.getElementById('endDate').value = endIso !== startIso ? endIso : '';
+      // 新选的范围不沿用之前的「按星期重复」，要的话选完再勾
+      const recurCb = document.getElementById('recurModeCheckbox');
+      if (recurCb.checked) {
+        recurCb.checked = false;
+        toggleRecurMode(recurCb);
+      }
+      updateMatrixSelectionHighlight();
+      const days = countSubmitDays(startIso, endIso, null);
+      showToast(`已选 ${venueCodes.length} 个场地 × ${days} 天，请在左边填活动、单位、时间后提交（或直接标特殊状态）`, 'info');
+      if (window.innerWidth < 992) {
+        document.getElementById('formTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (!document.getElementById('event').value) {
+        document.getElementById('event').focus({ preventScroll: true });
+      }
+    }
+
+    function handleMatrixCellClick(td) {
+      const venue = td.dataset.venue;
+      const date = td.dataset.date;
+      const key = date + '|' + venue;
+      if ((matrixRecordIndex.get(key) || []).length === 0 && (matrixStatusIndex.get(key) || []).length === 0) {
+        applyMatrixSelectionToForm([venue], date, date);
+      } else {
+        openMatrixCellModal(venue, date);
+      }
+    }
+
+    function openMatrixCellModal(venueCode, dateIso) {
+      const key = dateIso + '|' + venueCode;
+      const recs = matrixRecordIndex.get(key) || [];
+      const stats = matrixStatusIndex.get(key) || [];
+      const v = venueOptions.find(x => String(x.code || '').trim() === venueCode);
+      const vName = v && v.name && v.name !== venueCode ? ` (${v.name})` : '';
+      const p = dateIso.split('-').map(Number);
+      const dow = new Date(p[0], p[1] - 1, p[2]).getDay();
+      document.getElementById('matrixCellModalTitle').textContent =
+        `${venueCode}${vName} · ${dateIso}（${WEEKDAY_LABELS[dow]}）`;
+      const modalEl = document.getElementById('matrixCellModal');
+      const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+      const body = document.getElementById('matrixCellModalBody');
+      body.innerHTML = '';
+
+      const addButton = (parent, cls, text, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-sm ' + cls;
+        b.textContent = text;
+        b.addEventListener('click', () => {
+          modal.hide();
+          fn();
+        });
+        parent.appendChild(b);
+        return b;
+      };
+
+      if (stats.length > 0) {
+        const box = document.createElement('div');
+        box.className = 'mb-3 pb-3 border-bottom';
+        box.innerHTML = '<div class="fw-bold mb-2" style="color:#b45309;">🚧 特殊状态</div>';
+        stats.forEach(s => {
+          const row = document.createElement('div');
+          row.className = 'd-flex align-items-center justify-content-between gap-2 mb-1';
+          row.innerHTML = `<span><span class="status-swatch" style="background:${statusColorOf(s.status)};"></span>` +
+            `<b>${escapeHtml(s.status)}</b> <span class="text-muted small">${escapeHtml(s.filler)}</span></span>`;
+          addButton(row, 'btn-outline-danger btn-xs', '取消状态', () => deleteSpecialStatus(s.id));
+          box.appendChild(row);
+        });
+        body.appendChild(box);
+      }
+
+      recs.forEach(r => {
+        const block = document.createElement('div');
+        block.className = 'am-rec-block';
+        block.innerHTML = `
+          <div class="fw-bold mb-1">${escapeHtml(r.活动) || '（无活动名称）'}</div>
+          <div class="small"><span class="text-secondary">🕒 时间：</span><b class="text-danger">${escapeHtml(recordTimeText(r))}</b></div>
+          <div class="small"><span class="text-secondary">🏢 单位：</span>${escapeHtml(r.单位) || '-'}</div>
+          <div class="small"><span class="text-secondary">✍️ 填写人：</span>${escapeHtml(r.填写人) || '无'}</div>
+          <div class="small mb-2"><span class="text-secondary">📝 填写日期：</span>${escapeHtml(r.填写日期) || '-'}</div>`;
+        const actions = document.createElement('div');
+        actions.className = 'd-flex gap-2 flex-wrap';
+        addButton(actions, 'btn-warning', '编辑这一笔', () => {
+          editRow(r.ID);
+          if (window.innerWidth < 992) document.getElementById('formTitle').scrollIntoView({ behavior: 'smooth' });
+        });
+        addButton(actions, 'btn-outline-warning', '整批编辑', () => startBatchEdit(r.系统时间戳));
+        addButton(actions, 'btn-danger', '删除', () => deleteRow(r.ID));
+        block.appendChild(actions);
+        body.appendChild(block);
+      });
+      if (recs.length === 0) {
+        body.insertAdjacentHTML('beforeend', '<div class="text-muted small">这一格没有借用记录。</div>');
+      }
+
+      const addBtn = document.getElementById('matrixCellAddBtn');
+      addBtn.onclick = function () {
+        modal.hide();
+        applyMatrixSelectionToForm([venueCode], dateIso, dateIso);
+      };
+      modal.show();
+    }
+
+    // 拖选：mousedown 开始、移到别的格子扩大范围、放开时决定是「点一下」还是「选一块」
+    (function bindMatrixMouse() {
+      const body = document.getElementById('matrixBody');
+      const cellOf = e => (e.target && e.target.closest) ? e.target.closest('td.am-cell') : null;
+      body.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+        const td = cellOf(e);
+        if (!td) return;
+        e.preventDefault(); // 不要拖出一片反白文字
+        const r = Number(td.dataset.row), d = Number(td.dataset.day);
+        matrixDrag = { r0: r, d0: d, r1: r, d1: d, startCell: td };
+        paintMatrixDrag();
+      });
+      body.addEventListener('mouseover', function (e) {
+        if (!matrixDrag) return;
+        const td = cellOf(e);
+        if (!td) return;
+        const r = Number(td.dataset.row), d = Number(td.dataset.day);
+        if (r === matrixDrag.r1 && d === matrixDrag.d1) return;
+        matrixDrag.r1 = r;
+        matrixDrag.d1 = d;
+        paintMatrixDrag();
+      });
+      document.addEventListener('mouseup', function () {
+        if (!matrixDrag) return;
+        const drag = matrixDrag;
+        matrixDrag = null;
+        clearMatrixDrag();
+        if (drag.r0 === drag.r1 && drag.d0 === drag.d1) {
+          handleMatrixCellClick(drag.startCell);
+          return;
+        }
+        const r0 = Math.min(drag.r0, drag.r1), r1 = Math.max(drag.r0, drag.r1);
+        const d0 = Math.min(drag.d0, drag.d1), d1 = Math.max(drag.d0, drag.d1);
+        const venues = matrixVenues.slice(r0, r1 + 1).map(v => String(v.code || '').trim());
+        const iso = d => `${matrixMonth}-${String(d).padStart(2, '0')}`;
+        applyMatrixSelectionToForm(venues, iso(d0), iso(d1));
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && matrixDrag) {
+          matrixDrag = null;
+          clearMatrixDrag();
+        }
+      });
+      // 左边表单任何改动（勾场地、改日期、勾星期几）都即时更新矩阵上的蓝框
+      const form = document.getElementById('bookingForm');
+      form.addEventListener('input', updateMatrixSelectionHighlight);
+      form.addEventListener('change', updateMatrixSelectionHighlight);
+      form.addEventListener('click', () => requestAnimationFrame(updateMatrixSelectionHighlight));
+    })();
   </script>
 </body>
 

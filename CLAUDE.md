@@ -226,6 +226,12 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 - 「资料范围」`#dataRangeSelect` → `readRecordsForAdmin('recent' | 'year' | 'all')`。删除/修改会带 `monthHintsForIds()` 给后端。删除后 `afterRecordsDeleted()` 处理「正在编辑的记录被删」。
 - 填写日期显示用 `localTodayIso()`（不能用 `valueAsDate = new Date()`，那是 UTC 日期）。
 - 公告编辑：`announcementLoadedValue` 判断未保存修改；预览与矩阵总表都用 `marked.parse()`。编辑区只管「其他公告」，活动预告是矩阵总表自动生成的。
+- **矩阵模式**（R-BK-17～19）：`setAdminView('matrix'|'list')` 切换右边 `#matrixCard` / `#listCard`，选择存 `localStorage.adminView`（try/catch），矩阵模式时左栏 `col-xl-3`。CSS 一律 `am-` 开头。
+  - 资料：`matrixRecords` 用公开的 `readRecordsForMonth(matrixMonth)` 另外读（不受「资料范围」影响，`matrixRequestSeq` 丢弃过期回应）；特殊状态用 `readSpecialStatusList` 的结果 `specialStatusAll`（有 id，才能取消）；单位颜色、假期开页时读一次。`loadData()` 成功后会 `loadMatrixMonth(true)`，所以任何写入后矩阵都会刷新。
+  - 记录可能只在矩阵里（超出列表的资料范围）：找记录一律用 `findRecordById()`，`monthHintsForIds()` 也会看 `matrixRecords`。
+  - 格子带 `data-venue / data-date / data-dow / data-row / data-day`；`#matrixBody` 上 mousedown/mouseover + document mouseup 做拖选（`matrixDrag`），没移动就当点击。选好的范围经 `applyMatrixSelectionToForm()` 写进表单（只改场地和日期，保留活动/单位/时间；编辑中要先 `confirm`）。
+  - `updateMatrixSelectionHighlight()` 照表单状态画蓝框（`am-selected`，有借用的加 `am-booked` 变橙框）；表单的 input/change/click 和 `resetForm` / `editRow` / `fillBatchEditForm` 都会呼叫。选中框用 `::after`，不要改成 background / box-shadow（会跟单位颜色、特殊状态的 inline `!important` 打架）。
+  - 写入全部走原本的表单和按钮，矩阵本身不呼叫任何写入函数。
 
 ### Table.html
 
