@@ -170,6 +170,19 @@
 
     /* 🗓️ 管理端矩阵（am- 开头）：版面跟矩阵总表一样，每行一个场地、每列一天。
        假期颜色跟三个公众页面一致：格子 #fff59d、表头 #fde047、文字 #854d0e */
+    /* 编号 / 名称两栏的宽度：一般屏幕窄一点；宽屏幕放宽，长编号（如 F001(...)）不会被截掉 */
+    #matrixCard {
+      --am-c1: 56px;
+      --am-c2: 72px;
+    }
+
+    @media (min-width: 1600px) {
+      #matrixCard {
+        --am-c1: 96px;
+        --am-c2: 140px;
+      }
+    }
+
     .am-wrap {
       max-height: 72vh;
       overflow: auto;
@@ -179,10 +192,15 @@
       user-select: none;
     }
 
+    /* table-layout: fixed + 100% 宽：宽屏幕时日期格平均撑开填满，不会右边空一大块；
+       min-width 保证每天至少 24px（--am-days 由 renderAdminMatrix 设成当月天数），太窄才出现横向卷动 */
     .am-table {
       border-collapse: separate;
       border-spacing: 0;
       font-size: 12px;
+      table-layout: fixed;
+      width: 100%;
+      min-width: calc(var(--am-c1) + var(--am-c2) + var(--am-days, 31) * 24px);
     }
 
     .am-table th,
@@ -208,10 +226,15 @@
       border-bottom: 2px solid #cbd5e1;
     }
 
-    .am-day {
-      width: 24px;
-      min-width: 24px;
-      max-width: 24px;
+    /* 鼠标所在格子的那一天：表头加粗加底线，长表格也对得准日期 */
+    .am-table thead th.am-col-hover {
+      box-shadow: inset 0 -3px 0 #0d6efd;
+      color: #0d6efd;
+    }
+
+    .am-table thead th.am-col-hover.am-today-h {
+      color: #fff;
+      box-shadow: inset 0 -3px 0 #052c65;
     }
 
     .am-sticky-1 {
@@ -220,9 +243,6 @@
       z-index: 2;
       background: #fafbfd;
       box-sizing: border-box;
-      width: 56px;
-      min-width: 56px;
-      max-width: 56px;
       overflow: hidden;
       text-overflow: ellipsis;
       font-weight: 600;
@@ -231,11 +251,10 @@
 
     .am-sticky-2 {
       position: sticky;
-      left: 56px;
+      left: var(--am-c1);
       z-index: 2;
       background: #fafbfd;
-      min-width: 64px;
-      max-width: 96px;
+      box-sizing: border-box;
       overflow: hidden;
       text-overflow: ellipsis;
       text-align: left !important;
@@ -355,6 +374,29 @@
       background: rgba(245, 158, 11, 0.25);
     }
 
+    /* 左边表单：宽屏幕时跟着页面固定在画面里，内容太长就在卡片里面卷动；
+       「提交记录」放在卡片底部，不用卷到最下面才按得到 */
+    #formCard .card-footer {
+      background: #fff;
+    }
+
+    @media (min-width: 1200px) {
+      #formCard {
+        position: sticky;
+        top: 12px;
+        /* 页面最上面还有标题列（约 80px），没往下卷的时候底部按钮也要在画面里 */
+        max-height: calc(100vh - 100px);
+        display: flex;
+        flex-direction: column;
+      }
+
+      #formCard .card-body {
+        overflow-y: auto;
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+    }
+
     .am-rec-block + .am-rec-block {
       border-top: 1px solid #dee2e6;
       margin-top: 12px;
@@ -395,7 +437,7 @@
     <div class="row">
       <!-- 🗓️ 矩阵模式时左栏变窄（col-xl-3），让右边的矩阵放得下整个月；切换在 setAdminView() -->
       <div class="col-xl-4 col-lg-5 mb-4" id="leftCol">
-        <div class="card shadow-sm">
+        <div class="card shadow-sm" id="formCard">
           <div class="card-header bg-primary text-white fw-bold" id="formTitle">新建借用申请</div>
           <div class="card-body">
             <form id="bookingForm">
@@ -499,13 +541,13 @@
                   <div class="form-text text-muted">※ 用左侧已勾选的场地 + 上方日期设置，点这个按钮单独提交，不会用到活动名称/借用单位/时间段。</div>
                 </div>
               </div>
-
-              <div class="d-grid gap-2">
-                <button type="submit" class="btn btn-success" id="submitBtn">提交记录</button>
-                <button type="button" class="btn btn-secondary" id="cancelBtn" style="display:none;"
-                  onclick="resetForm()">取消修改</button>
-              </div>
             </form>
+          </div>
+          <!-- 按钮放在卡片底部（form="bookingForm" 仍属于表单，按 Enter 一样会提交） -->
+          <div class="card-footer d-grid gap-2">
+            <button type="submit" form="bookingForm" class="btn btn-success" id="submitBtn">提交记录</button>
+            <button type="button" class="btn btn-secondary" id="cancelBtn" style="display:none;"
+              onclick="resetForm()">取消修改</button>
           </div>
         </div>
       </div>
@@ -543,14 +585,15 @@
             </div>
           </div>
           <div class="card-body p-2">
-            <div class="small text-muted mb-2">
-              👆 <b>点空格子</b> = 在左边表单填好这个场地和日期；<b>点有记录的格子</b> = 查看、修改、删除；
-              <b>按住拖动</b> = 一次选好多个场地 × 连续几天（也可以直接用来标 🚧 特殊状态）。
-              <span class="am-legend am-legend-selected"></span>蓝框 = 左边表单现在要提交的范围；
-              <span class="am-legend am-legend-warn"></span>橙框 = 范围里已经有借用（时段重叠会被系统拦下）。
+            <div class="small text-muted mb-2 text-truncate"
+              title="点空格子 = 在左边表单填好这个场地和日期；点有记录的格子 = 查看、修改、删除；按住拖动 = 一次选好多个场地 × 连续几天（也可以直接用来标特殊状态）。蓝框 = 左边表单现在要提交的范围；橙框 = 范围里已经有借用（时段重叠会被系统拦下）。">
+              👆 <b>点格子</b> 填表 / 看明细 · <b>按住拖动</b> 选多个场地 × 多天
+              · <span class="am-legend"></span>要提交的范围
+              · <span class="am-legend am-legend-warn"></span>已有借用
             </div>
             <div class="am-wrap" id="matrixWrap">
-              <table class="am-table">
+              <table class="am-table" id="matrixTable">
+                <colgroup id="matrixCols"></colgroup>
                 <thead>
                   <tr id="matrixHead"></tr>
                 </thead>
@@ -2313,6 +2356,9 @@
       const holidayDays = getHolidayDaysForMonth(m, daysInMonth);
       const todayIso = localTodayIso();
       const dayInfo = [];
+      document.getElementById('matrixTable').style.setProperty('--am-days', String(daysInMonth));
+      document.getElementById('matrixCols').innerHTML =
+        '<col style="width:var(--am-c1)"><col style="width:var(--am-c2)">' + '<col>'.repeat(daysInMonth);
       let headHtml = '<th class="am-sticky-1">编号</th><th class="am-sticky-2">名称</th>';
       for (let d = 1; d <= daysInMonth; d++) {
         const iso = `${matrixMonth}-${String(d).padStart(2, '0')}`;
@@ -2323,7 +2369,7 @@
         if (info.today) cls += ' am-today-h';
         else if (info.holiday) cls += ' am-holiday-h';
         else if (info.weekend) cls += ' am-weekend-h';
-        headHtml += `<th class="${cls}"${info.holiday ? ' title="🏖️ 假期"' : ''}>${d}<br>${MATRIX_WEEKDAY_SHORT[dow]}</th>`;
+        headHtml += `<th class="${cls}" data-day="${d}"${info.holiday ? ' title="🏖️ 假期"' : ''}>${d}<br>${MATRIX_WEEKDAY_SHORT[dow]}</th>`;
       }
       head.innerHTML = headHtml;
 
@@ -2579,6 +2625,23 @@
         const iso = d => `${matrixMonth}-${String(d).padStart(2, '0')}`;
         applyMatrixSelectionToForm(venues, iso(d0), iso(d1));
       });
+      // 鼠标所在格子的那一天，在表头标出来（场地那一行本来就有 hover 底色）
+      let hoverDay = null;
+      const setHoverDay = function (day) {
+        const head = document.getElementById('matrixHead');
+        // 矩阵重画后表头是新的元素，所以不靠「跟上次同一天就跳过」，每次都重新对一次
+        head.querySelectorAll('th.am-col-hover').forEach(th => th.classList.remove('am-col-hover'));
+        hoverDay = day;
+        if (day !== null) {
+          const th = head.querySelector(`th[data-day="${day}"]`);
+          if (th) th.classList.add('am-col-hover');
+        }
+      };
+      body.addEventListener('mouseover', function (e) {
+        const td = cellOf(e);
+        setHoverDay(td ? Number(td.dataset.day) : null);
+      });
+      body.addEventListener('mouseleave', () => setHoverDay(null));
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && matrixDrag) {
           matrixDrag = null;

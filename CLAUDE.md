@@ -232,6 +232,8 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
   - 格子带 `data-venue / data-date / data-dow / data-row / data-day`；`#matrixBody` 上 mousedown/mouseover + document mouseup 做拖选（`matrixDrag`），没移动就当点击。选好的范围经 `applyMatrixSelectionToForm()` 写进表单（只改场地和日期，保留活动/单位/时间；编辑中要先 `confirm`）。
   - `updateMatrixSelectionHighlight()` 照表单状态画蓝框（`am-selected`，有借用的加 `am-booked` 变橙框）；表单的 input/change/click 和 `resetForm` / `editRow` / `fillBatchEditForm` 都会呼叫。选中框用 `::after`，不要改成 background / box-shadow（会跟单位颜色、特殊状态的 inline `!important` 打架）。
   - 写入全部走原本的表单和按钮，矩阵本身不呼叫任何写入函数。
+  - 宽度：`#matrixTable` 是 `table-layout: fixed` + 100% 宽，`#matrixCols` 的 `<colgroup>` 决定两栏固定宽（`--am-c1` / `--am-c2`，≥1600px 放宽），日期格平分剩下的宽度；`min-width` 用 `--am-days`（当月天数）× 24px 保底。
+  - 左边表单卡片 `#formCard` 在 ≥1200px 时 `position: sticky`，卡片里面卷动；`#submitBtn` 在 `.card-footer`、用 `form="bookingForm"` 关联表单（按 Enter 仍会提交）。
 
 ### Table.html
 
