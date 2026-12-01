@@ -2,14 +2,18 @@
  * 📦 年度矩阵导出（线上叫 Export.gs，跟 Code.gs / Cleanup.gs 共享全局作用域）
  * ====================================================================
  * 把某一年的借用记录按月份排成矩阵（每行一个场地、每列一天），产生一个**新的 Google 试算表**
- * 放在拥有者的 Google Drive，给年尾存档用。资料库本身不会被修改。
+ * 给年尾存档用。资料库本身不会被修改。
+ *
+ * 只从资料库试算表的「🏛️ 场地系统」菜单使用（Menu.gs 的 menuExportYearMatrix），网页没有入口；
+ * 函数名以 _ 结尾，浏览器 google.script.run 叫不到。菜单以按的那个人的身份执行，
+ * 所以文件建在他自己的 Google Drive。
  *
  * - 格子：单位编号 + 时间（同一格几笔就换行），底色 = 单位颜色；🚧 = 特殊状态；假期黄色。
  * - 第一张分页「说明与单位」：导出资讯、每月笔数、图例、单位对照（编号 → 单位全名）。
  * - 场地照《场地编号》的顺序；记录里的场地已经不在《场地编号》的，排在最后面另外标明。
  * - 借用记录只保留今年 + 去年（R-CU-02），所以某一年的记录最晚要在隔年年底前导出。
  *
- * 权限：管理员白名单（requireAdminAccess）。只读资料库、写的是另一个新文件，所以不拿写入锁
+ * 权限：管理员白名单（requireAdminAccess，菜单那边也先检查一次）。只读资料库、写的是另一个新文件，所以不拿写入锁
  * （导出可能要几十秒，拿锁会让其他管理员这段时间都不能登记）；只有写操作日志那一下拿锁。
  */
 
@@ -24,7 +28,7 @@ const EXPORT_STATUS_DEFAULT = "#f59e0b"; // 特殊状态没上色时用的颜色
 const EXPORT_WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 const EXPORT_HEADER_ROWS = 3; // 第 1 行标题、第 2 行说明、第 3 行日期表头
 
-function exportYearMatrix(year) {
+function exportYearMatrix_(year) {
   const operatorEmail = requireAdminAccess();
   const y = Number(year);
   if (!Number.isInteger(y) || y < 2000 || y > 2100) {
@@ -77,17 +81,6 @@ function exportYearMatrix(year) {
   writeExportInfoSheet_(info, y, exportedAt, operatorEmail, monthCounts, unitUsage, unitColorMap);
   out.setActiveSheet(info);
 
-  // 文件建在拥有者的 Drive；按导出的管理员不是拥有者的话，把他加成编辑者才打得开
-  let sharedWith = "";
-  if (!isOwner_() && operatorEmail) {
-    try {
-      out.addEditor(operatorEmail);
-      sharedWith = operatorEmail;
-    } catch (e) {
-      console.error("导出文件加编辑者失败: " + e.message);
-    }
-  }
-
   try {
     withScriptLock_(() =>
       logSpecialStatusAudit_("导出年度矩阵", operatorEmail, `导出 ${y} 年矩阵：借用 ${total} 笔、特殊状态 ${statuses.length} 笔`),
@@ -103,7 +96,6 @@ function exportYearMatrix(year) {
     year: y,
     count: total,
     statusCount: statuses.length,
-    sharedWith: sharedWith,
   };
 }
 

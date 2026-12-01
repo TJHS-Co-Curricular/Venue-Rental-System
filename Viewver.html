@@ -19,6 +19,7 @@
       --header-bg: #f4f6fa;
       --panel-bg: #ffffff;
       --page-bg: #f6f7fb;
+      --page-max: 1600px; /* 图例和日历的最大宽度（以前 1200，大屏幕两边空太多） */
     }
 
     * {
@@ -26,7 +27,7 @@
     }
 
     body {
-      padding: 18px;
+      padding: 12px 16px;
       background-color: var(--page-bg);
       font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
       color: var(--ink);
@@ -37,8 +38,8 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
-      margin: 2px 6px 14px;
-      font-size: 26px;
+      margin: 0 6px 10px;
+      font-size: 22px;
       font-weight: 700;
       color: var(--ink);
     }
@@ -75,17 +76,43 @@
     }
 
     .unit-legend-row {
-      max-width: 1200px;
-      margin: 0 auto 14px;
+      max-width: var(--page-max);
+      margin: 0 auto 10px;
       background: var(--panel-bg);
       border: 1px solid var(--grid-line);
       border-radius: 12px;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-      padding: 10px 14px;
+      padding: 6px 12px;
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 4px 22px;
+    }
+
+    .unit-legend-row.d-none {
+      display: none !important;
+    }
+
+    .legend-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+
+    .legend-group.d-none {
+      display: none !important;
+    }
+
+    .legend-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .legend-items {
+      display: contents;
     }
 
     #calendar {
@@ -93,7 +120,7 @@
       padding: 18px;
       border-radius: 12px;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-      max-width: 1200px;
+      max-width: var(--page-max);
       margin: 0 auto 20px;
       border: 1px solid var(--grid-line);
     }
@@ -159,6 +186,13 @@
       font-weight: 700;
     }
 
+    /* 「还有 N 项」连结 */
+    .fc .fc-daygrid-more-link {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-dark);
+    }
+
     .fc-event {
       cursor: pointer !important;
       padding: 2px 4px;
@@ -181,14 +215,16 @@
       📅 场地借用表 <span class="sub">月历视图 · 公众浏览</span>
     </div>
 
-    <div class="unit-legend-row d-none" id="unitLegendRow">
-      <span class="fw-bold text-nowrap" style="font-size:20px; color: var(--ink);">🏢 行政单位：</span>
-      <div class="legend-chips" id="unitLegendChips"></div>
-    </div>
-
-    <div class="unit-legend-row d-none" id="specialStatusLegendRow">
-      <span class="fw-bold text-nowrap" style="font-size:20px; color: var(--ink);">🚧 特殊状态：</span>
-      <div class="legend-chips" id="specialStatusLegendChips"></div>
+    <!-- 图例合成一条（2026-12-01）：哪一组没有内容就藏起那一组，两组都没有就整条藏起 -->
+    <div class="unit-legend-row d-none" id="legendBar">
+      <div class="legend-group d-none" id="unitLegendRow">
+        <span class="legend-label">🏢 行政单位</span>
+        <span class="legend-items" id="unitLegendChips"></span>
+      </div>
+      <div class="legend-group d-none" id="specialStatusLegendRow">
+        <span class="legend-label">🚧 特殊状态</span>
+        <span class="legend-items" id="specialStatusLegendChips"></span>
+      </div>
     </div>
 
     <div id="calendar"></div>
@@ -211,19 +247,19 @@
           <hr class="text-muted">
           <table class="table table-borderless m-0" style="font-size: 15px;">
             <tr>
-              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">🏢 借用单位:</td>
-              <td id="modalUnit" class="text-dark fw-bold"></td>
+              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;" id="modalUnitLabel">🏢 借用单位:</td>
+              <td id="modalUnit" class="text-dark fw-bold" style="word-break: break-word;"></td>
             </tr>
             <tr>
-              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">🕒 借用时间:</td>
+              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;" id="modalTimeLabel">🕒 借用时间:</td>
               <td id="modalTime" class="text-danger fw-bold"></td>
             </tr>
             <tr>
               <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">✍️ 申请人员:</td>
               <td id="modalFiller" class="text-dark"></td>
             </tr>
-            <tr>
-              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">📝 填写日期:</td>
+            <tr id="modalFillDateRow">
+              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;" id="modalFillDateLabel">📝 填写日期:</td>
               <td id="modalFillDate" class="text-muted"></td>
             </tr>
           </table>
@@ -344,6 +380,15 @@
       initCalendar();
     });
 
+    // 图例条：两组都藏起时整条藏起
+    function updateLegendBar() {
+      const any = ['unitLegendRow', 'specialStatusLegendRow']
+        .some(id => !document.getElementById(id).classList.contains('d-none'));
+      document.getElementById('legendBar').classList.toggle('d-none', !any);
+      // 图例比日历晚出现，高度变了要重算日历高度
+      if (calendarInstance) calendarInstance.setOption('height', calendarFitHeight());
+    }
+
     // 🎨 在日历上方生成"🏢 行政单位："图例，只列出真的有设色的单位
     function renderUnitLegend(colorList) {
       const row = document.getElementById('unitLegendRow');
@@ -352,12 +397,14 @@
       if (items.length === 0) {
         row.classList.add('d-none');
         container.innerHTML = '';
+        updateLegendBar();
         return;
       }
       container.innerHTML = items.map(item =>
         `<span class="legend-chip"><span class="legend-swatch" style="background:${item.color}"></span>${escapeHtml(item.unit)}</span>`
       ).join('');
       row.classList.remove('d-none');
+      updateLegendBar();
     }
 
     // 🚧 在单位图例下方生成"🚧 特殊状态："图例，只列出真的有设色的状态类型
@@ -368,12 +415,14 @@
       if (items.length === 0) {
         row.classList.add('d-none');
         container.innerHTML = '';
+        updateLegendBar();
         return;
       }
       container.innerHTML = items.map(item =>
         `<span class="legend-chip"><span class="legend-swatch" style="background:${item.color}"></span>${escapeHtml(item.name)}</span>`
       ).join('');
       row.classList.remove('d-none');
+      updateLegendBar();
     }
 
     // 🎨 依背景色亮度自动挑一个看得清楚的文字颜色（浅色底配深色字，深色底配白字）
@@ -456,30 +505,106 @@
       });
     }
 
-    // 🚧 把《特殊状态》的标记洗成 FullCalendar 全天事件（维修/考试场地/不外借这类"整天算"的状态，
-    // 不像一般借用有明确的开始/结束时间，用全天事件正好表达"这天这个场地是这个状态"）
+    // 🚧 特殊状态 → 全天事件。2026-12-01 起合并显示（以前每个场地每天一条，考试周一天 36 条，月视图被撑得很长）：
+    //   1. 同一天、同一个状态的场地合成一项（「🚧 考试场地 · 36 个场地」；只有一个场地就写场地）；
+    //   2. 场地组合完全一样、日期连续的几天，再连成一条横跨几天的长条。
+    // 点开看全部场地。只改显示，资料不变
     function buildAllDayEventsFromSpecialStatus(list) {
-      return list.map(item => {
-        const color = HEX_COLOR_RE.test(item.color) ? item.color : (specialStatusColorMap.get(item.status) ||
-          '#f59e0b');
-        const venueLabel = item.venueName ? `${item.venueCode} (${item.venueName})` : item.venueCode;
-        return {
-          title: `🚧 ${venueLabel} · ${item.status}`,
-          start: item.date,
-          allDay: true,
-          backgroundColor: color,
-          borderColor: color,
-          textColor: pickReadableTextColor(color),
-          extendedProps: {
-            isSpecialStatus: true,
-            venue: venueLabel,
-            status: item.status,
-            date: item.date,
-            filler: item.filler || '-'
-          }
-        };
+      // 第 1 步：状态 + 日期 → 场地
+      const byStatusDate = new Map();
+      list.forEach(item => {
+        const status = String(item.status || '').trim();
+        const key = status + '\u0001' + item.date;
+        if (!byStatusDate.has(key)) {
+          byStatusDate.set(key, { status, date: item.date, color: item.color, venues: new Map(), fillers: new Set() });
+        }
+        const g = byStatusDate.get(key);
+        const label = item.venueName && item.venueName !== item.venueCode ?
+          `${item.venueCode} (${item.venueName})` : item.venueCode;
+        g.venues.set(item.venueCode, label);
+        if (item.filler) g.fillers.add(item.filler);
+        if (!HEX_COLOR_RE.test(g.color) && HEX_COLOR_RE.test(item.color)) g.color = item.color;
       });
+
+      // 第 2 步：状态 + 同一组场地 → 日期，连续的日期连成一段
+      const byStatusVenues = new Map();
+      byStatusDate.forEach(g => {
+        const codes = Array.from(g.venues.keys()).sort();
+        const key = g.status + '\u0001' + codes.join('\u0002');
+        if (!byStatusVenues.has(key)) {
+          byStatusVenues.set(key, { status: g.status, color: g.color, venues: g.venues, fillers: new Set(), dates: [] });
+        }
+        const b = byStatusVenues.get(key);
+        b.dates.push(g.date);
+        g.fillers.forEach(f => b.fillers.add(f));
+      });
+
+      const events = [];
+      byStatusVenues.forEach(b => {
+        const color = HEX_COLOR_RE.test(b.color) ? b.color : (specialStatusColorMap.get(b.status) || '#f59e0b');
+        const labels = Array.from(b.venues.values()).sort((x, y) => x.localeCompare(y, 'zh'));
+        const venueText = labels.length === 1 ? labels[0] : `${labels.length} 个场地`;
+        const flush = (from, to) => {
+          const endExclusive = new Date(to + 'T00:00:00');
+          endExclusive.setDate(endExclusive.getDate() + 1);
+          events.push({
+            title: `🚧 ${b.status} · ${venueText}`,
+            start: from,
+            end: formatLocalDate(endExclusive),
+            allDay: true,
+            backgroundColor: color,
+            borderColor: color,
+            textColor: pickReadableTextColor(color),
+            extendedProps: {
+              isSpecialStatus: true,
+              status: b.status,
+              venueText: venueText,
+              venues: labels,
+              from: from,
+              to: to,
+              filler: Array.from(b.fillers).join('、') || '-'
+            }
+          });
+        };
+        b.dates.sort();
+        let runStart = b.dates[0];
+        let prev = b.dates[0];
+        for (let i = 1; i < b.dates.length; i++) {
+          const next = new Date(prev + 'T00:00:00');
+          next.setDate(next.getDate() + 1);
+          if (formatLocalDate(next) !== b.dates[i]) {
+            flush(runStart, prev);
+            runStart = b.dates[i];
+          }
+          prev = b.dates[i];
+        }
+        flush(runStart, prev);
+      });
+      return events;
     }
+
+    // yyyy-MM-dd → dd/MM/yyyy（跟其他页面的日期写法一致）
+    function formatDmy(iso) {
+      const p = String(iso || '').split('-');
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(iso || '');
+    }
+
+    // 明细弹窗的栏位名称（借用 / 特殊状态两种用法）；第三个是空字符串 = 藏起「填写日期」那一行
+    function setModalLabels(unitLabel, timeLabel, fillDateLabel) {
+      document.getElementById('modalUnitLabel').innerText = unitLabel;
+      document.getElementById('modalTimeLabel').innerText = timeLabel;
+      document.getElementById('modalFillDateLabel').innerText = fillDateLabel;
+      document.getElementById('modalFillDateRow').style.display = fillDateLabel ? '' : 'none';
+    }
+
+    // 日历可用的高度：屏幕高度 − 日历上面的标题和图例 − 底部留白（日历 margin 20 + 页面 padding 12）；最少 560（矮屏幕就让整页往下卷）
+    function calendarFitHeight() {
+      const el = document.getElementById('calendar');
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      return Math.max(560, Math.floor(window.innerHeight - top - 36));
+    }
+
+    let calendarInstance = null;
 
     function initCalendar() {
       const calendarEl = document.getElementById('calendar');
@@ -503,6 +628,12 @@
         slotMinTime: '06:00:00', // 早上从 6 点开始显示
         slotMaxTime: '23:00:00', // 晚上显示到 11 点
         allDayText: '全天/无明确时间', // 兼容那些没有填写具体时间的数据
+        // 月视图每天最多显示 5 项，多的收成「还有 N 项」，点开看当天全部（2026-12-01；以前一天几十项把整周撑得很长）
+        dayMaxEvents: 5,
+        // 日历高度 = 屏幕剩下的高度（以前按宽度比例，大屏幕上比屏幕还高要往下卷）；改变窗口大小时重算
+        height: calendarFitHeight(),
+        windowResize: function () { this.setOption('height', calendarFitHeight()); },
+        moreLinkText: function (n) { return '还有 ' + n + ' 项'; },
         // 🕒 时间一律显示成 24 小时制 "09:00"（中文语系预设会显示成 "9时"）
         eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
         slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
@@ -562,14 +693,16 @@
           const p = info.event.extendedProps;
           if (p.isHoliday) return; // 🏖️ 假期背景只是底色标示，没有明细可看
           if (p.isSpecialStatus) {
-            // 🚧 特殊状态事件跟一般借用记录字段不太一样，复用同一个明细弹窗、简化显示
-            document.getElementById('modalVenue').innerText = p.venue;
+            // 🚧 特殊状态（已合并）：同一个明细弹窗，栏位名称换成「场地 / 日期」，列出全部场地
+            setModalLabels('📍 场地:', '📅 日期:', '');
+            document.getElementById('modalVenue').innerText = p.venueText;
             document.getElementById('modalEvent').innerText = `🚧 ${p.status}`;
-            document.getElementById('modalUnit').innerText = '-';
-            document.getElementById('modalTime').innerText = '全天';
+            document.getElementById('modalUnit').innerText = p.venues.join('、');
+            document.getElementById('modalTime').innerText = p.from === p.to ? formatDmy(p.from) + '（全天）' :
+              `${formatDmy(p.from)} - ${formatDmy(p.to)}（全天）`;
             document.getElementById('modalFiller').innerText = p.filler;
-            document.getElementById('modalFillDate').innerText = p.date;
           } else {
+            setModalLabels('🏢 借用单位:', '🕒 借用时间:', '📝 填写日期:');
             document.getElementById('modalVenue').innerText = p.venue;
             document.getElementById('modalEvent').innerText = p.event;
             document.getElementById('modalUnit').innerText = p.unit;
@@ -583,6 +716,7 @@
         }
       });
       calendar.render();
+      calendarInstance = calendar;
     }
   </script>
 </body>

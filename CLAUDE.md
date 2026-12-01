@@ -31,7 +31,7 @@
 ```
 Code.js             后端主体（线上叫 Code.gs）：路由、权限、CRUD、冲突检测、整批编辑、日志、缓存、公告、电视看板资料、维护工具
 Cleanup.js          定期清理（线上叫 Cleanup.gs）：回收站/操作日志、过期借用月份表、触发器安装
-Export.js           年度矩阵导出（线上叫 Export.gs）：exportYearMatrix(year) 产生新的 Google 试算表
+Export.js           年度矩阵导出（线上叫 Export.gs）：exportYearMatrix_(year) 产生新的 Google 试算表（只给试算表菜单用）
 Menu.js             试算表上方「🏛️ 场地系统」菜单（线上叫 Menu.gs）：onOpen + menu* 函数
 Admin.html          管理端（矩阵、借用 / 特殊状态表单、整批编辑、特殊状态记录）
 Table.html          矩阵总表 + 右侧公告栏（自动活动预告）
@@ -186,7 +186,7 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 | 类别 | 规则 | 函数 |
 |---|---|---|
 | 页面路由 | `doGet()`：`PUBLIC_PAGES`（`view`/`table`/`tv`）直接回传；**其他任何 page 值**一律当管理端，先过 `checkAdminWhitelist_()` | `doGet` |
-| 管理员写入/读取 | 第一行 `requireAdminAccess()` | `createRecord`、`updateRecord`、`updateBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`saveAnnouncementContent`、`readRecordsForAdmin`、`readBatch`、`exportYearMatrix` |
+| 管理员写入/读取 | 第一行 `requireAdminAccess()` | `createRecord`、`updateRecord`、`updateBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`saveAnnouncementContent`、`readRecordsForAdmin`、`readBatch` |
 | 拥有者维护 | 第一行 `requireOwner_()`（`getActiveUser() === getEffectiveUser()`，只有拥有者本人在编辑器运行才成立） | `migrateAllSheetsToSplitTimeSchema`、`fixTimeColumnFormatting`、`clearConfigCache`、`cleanupOldBookingMonthSheets`、`installMonthlyCleanupTrigger`、`uninstallMonthlyCleanupTrigger` |
 | 定时触发器入口 | `isGenuineTriggerEvent_(e, 名称)` 比对 `e.triggerUid` 是项目里真实存在的触发器，否则退回 `requireOwner_()`。**函数名不能改**（已安装的触发器绑定这个名字） | `cleanupOldTrashAndAuditLogs(e)` |
 | 公开读取 | 不需白名单，只读 | `getVenuesFromSheet`、`getUnitsFromSheet`、`getUnitColorMap`、`getSpecialStatusesFromSheet`、`getHolidaySettings`、`readRecordsForMonth`、`readRecordsForRange`、`readSpecialStatusForMonth`、`readSpecialStatusForRange`、`readSpecialStatusList`、`getTvBoardWeekData`、`getAnnouncementContent`、`getWebAppUrl` |
@@ -200,7 +200,7 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 
 ## 借用逻辑
 
-- **校验**（后端为准，前端也有对应检查）：`normalizeRecordInput_()` 活动/单位不能空；`validateTimeRange_()` 时间格式正确且结束晚于开始；`expandDates_()` 展开日期（结束不能早于开始、按星期重复至少一天）；`assertWithinSubmitLimit_()` 单次 ≤ `MAX_RECORDS_PER_SUBMIT`（200）。前端超过 50 笔先 `confirm()`。
+- **校验**（后端为准，前端也有对应检查）：`normalizeRecordInput_()` 活动/单位不能空；`validateTimeRange_()` 时间格式正确且结束晚于开始；`expandDates_()` 展开日期（结束不能早于开始、按星期重复至少一天）；`assertWithinSubmitLimit_(count, limit?)` 单次 ≤ `MAX_RECORDS_PER_SUBMIT`（借用 200）；特殊状态传 `MAX_SPECIAL_STATUS_PER_SUBMIT`（1000，R-BK-07）。前端 `confirmSubmitSize(total, 类别, limit, 「几天 × 几个场地」)` 有同样两个常量，改上限要前后端一起改；超过 50 笔先 `confirm()`。
 - **冲突检测**：`buildMonthConflictIndex_(monthKey)` 每个月份表读一次，建「场地|日期 → 时段」索引；`findConflictInIndex_()` 判断 `新开始 < 旧结束 且 旧开始 < 新结束`。无法解析时间的旧资料不拦截。错误讯息以 `⛔` 开头，前端 `formatOpError()` 原样显示。
 - **`createRecord`**：锁内先扫完整批再写；每个月份表一次 `setValues()`；日志整批写入。回传 `{success, count}`。
 - **`updateRecord(id, record, monthHint)`**：用 `locateRecords_()` 找到那一行（先找提示的月份表，只读 A 栏）；找不到就报错（不会让已删除的记录复活）；冲突检查排除自己；**原地覆写**并保留系统时间戳；换月份时才搬表；旧版本进回收站。
@@ -252,7 +252,9 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 - 启动时等 5 个请求（`TOTAL_LOADS`）：场地、单位颜色、特殊状态类型、假期、当月记录 + 特殊状态。场地读取失败会在表格里显示错误。
 - `buildRecordIndex()` / `buildSpecialStatusIndex()` 建「日期|场地」索引。点格子：`#tbodyRows` 事件委派 + `data-venue`/`data-date`。
 - 每 5 分钟 `refreshMatrixSilently()`（不显示遮罩、失败不跳警告）；`monthRequestSeq` 丢弃过期月份的回应。
-- 固定栏：第一栏宽度 `--sticky-col1-w`（64px），第二栏 `left` 等于它；左上角表头格 `z-index: 12`。
+- 版面（2026-12-01）：`#topArea`（标题 + 月份 + 更新时间一行，`#legendBar` 一条图例，三组 `#unitLegendRow` / `#specialStatusLegendRow` / `#holidayLegendRow`，全空时 `updateLegendBar()` 藏起整条）。矩阵和公告栏 `max-height: calc(100vh - var(--top-h) - 24px)`，`--top-h` 由 `fitMatrixHeight()` 量 `#topArea`（图例换行会变高；resize 时重算）。公告栏 `flex: 0 0 clamp(280px, 22vw, 440px)`，矩阵吃剩下的宽度。
+- 矩阵：`table-layout: fixed`，`#matrixCols` 的 `<colgroup>` 让「场地」栏固定 `--sticky-col1-w`（120px，≥1800px 160px），日期格平分；`min-width` 用 `--days`（当月天数）× 26px 保底。只画当月天数。场地编号 + 名称一栏（`.v-code` / `.v-name`，名称空或等于编号不显示），场地照《场地编号》顺序（不分楼栋）。星期一 `week-start` 粗线。左上角表头格 `z-index: 12`。
+- 格子内容：只有一个单位 → `.unit-code` 写单位编号（`unitShortCode()`，字色 `readableTextOn()`）；几个不同单位 → `.check-badge` 写单位数；单位没设颜色用淡蓝底 `#dbeafe`。这两个函数跟 Admin.html 各有一份。
 - 格子底色优先级：单位颜色（inline `!important`）> 特殊状态淡底（`!important`）> 假期 > 今天 > 周末。
 - **公告栏 = 活动预告**（手写的「其他公告」2026-11-28 拿掉）：
   - 活动预告 `renderEventPreview()` 纯前端生成，资料就是矩阵用的 `bookingRecords` / `specialStatusList`（不另外呼叫后端）。在 `renderMatrix()` 开头呼叫（所以切月份、5 分钟刷新都会跟着更新），场地载入失败的路径也会呼叫。
@@ -265,6 +267,8 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 
 - 函数型事件源：`readRecordsForRange` + `readSpecialStatusForRange` + 假期背景事件（`display: 'background'`，class `holiday-bg`）三者都回来才交给 FullCalendar。单位颜色等 `unitColorReady` Promise。
 - `eventTimeFormat` / `slotLabelFormat` 固定 24 小时制。
+- 特殊状态合并（2026-12-01）：`buildAllDayEventsFromSpecialStatus()` 先按「状态 + 日期」把场地合在一起，再按「状态 + 同一组场地」把连续日期连成一个跨天事件（`end` 是最后一天 + 1，FullCalendar 的 end 不含当天）。`extendedProps` 有 `venues`（全部场地文字）、`from` / `to`、`venueText`；明细弹窗用 `setModalLabels()` 把栏位名称换成「场地 / 日期」并藏起「填写日期」行，借用事件再换回来。
+- 版面：`dayMaxEvents: 5` +「还有 N 项」；`height` = `calendarFitHeight()`（屏幕高度 − 日历上方 − 36，最少 560），`windowResize` 和图例出现时（`updateLegendBar()` → `calendarInstance.setOption`）重算。图例一条 `#legendBar`，宽度上限 `--page-max`（1600px）。
 
 ### TVBoard.html
 
@@ -275,13 +279,13 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 
 ## 试算表菜单（Menu.gs）
 
-- 简易触发器 `onOpen` 建「🏛️ 场地系统」菜单：导出年度矩阵（`ui.prompt` 问年份 → `exportYearMatrix` → 对话框给连结）、打开页面（连结用写死的 `MENU_WEB_APP_URL` = 原部署 `/exec`，菜单里 `ScriptApp.getService().getUrl()` 不一定是正式网址；**部署 ID 变了要一起改**）、清除设定缓存。
+- 简易触发器 `onOpen` 建「🏛️ 场地系统」菜单：导出年度矩阵（`ui.prompt` 问年份 → `exportYearMatrix_` → 对话框给连结；**网页上没有导出入口**，维护者定 2026-12-01）、打开页面（连结用写死的 `MENU_WEB_APP_URL` = 原部署 `/exec`，菜单里 `ScriptApp.getService().getUrl()` 不一定是正式网址；**部署 ID 变了要一起改**）、清除设定缓存。
 - 用到 `SpreadsheetApp.getUi()` / `showModalDialog`，项目多了 `script.container.ui` 权限：新增权限后拥有者要重新授权一次，网页应用才会正常。
-- 从菜单导出时执行身份是按的人，所以文件在他自己的 Drive，`isOwner_()` 为真、不会 `addEditor`。
+- 从菜单导出时执行身份是按的人，所以文件在他自己的 Drive。
 
 ## 年度矩阵导出（Export.gs）
 
-- `exportYearMatrix(year)`：`requireAdminAccess()` → 读《场地编号》（场地、单位颜色、假期）、特殊状态、12 个月的 `readRecordsForMonth()` → `SpreadsheetApp.create()` 建新试算表（拥有者的 Drive），第一张「说明与单位」+ 每月一张 `yyyy-MM` 分页 → 非拥有者导出时 `addEditor(操作人)` → 写一笔操作日志「导出年度矩阵」。整年没有任何资料就报错，不建空文件。
+- `exportYearMatrix_(year)`（私有，浏览器叫不到；只有 `menuExportYearMatrix` 呼叫）：`requireAdminAccess()` → 读《场地编号》（场地、单位颜色、假期）、特殊状态、12 个月的 `readRecordsForMonth()` → `SpreadsheetApp.create()` 建新试算表（按菜单那个人的 Drive），第一张「说明与单位」+ 每月一张 `yyyy-MM` 分页 → 写一笔操作日志「导出年度矩阵」。整年没有任何资料就报错，不建空文件。
 - **不拿写入锁**：只读资料库、写的是另一个文件，导出要几十秒，拿锁会挡住其他管理员登记；只有写操作日志那一下 `withScriptLock_`。
 - 月份分页：第 1 行标题、第 2 行说明、第 3 行日期表头（`EXPORT_HEADER_ROWS`），冻结 3 行 2 栏。整块先 `setNumberFormat('@')` 再写（「12 08:00-10:00」不能被转成日期）。格子 = `单位编号 时间`，多笔按开始时间排、换行；底色：一个颜色 = 单位色，几个颜色 = 浅灰，没设颜色 = 淡蓝；只有特殊状态 = 状态色混白（`exportTint_`）；空格子假期黄 / 周末浅灰。场地照《场地编号》顺序（不是管理端的楼栋分组），记录里的场地找不到（编号或名称都对不上）就加在最后，名称写「（已不在《场地编号》）」。
 - 资料保留只有今年 + 去年（R-CU-02），导出是年度存档的方法（R-CU-04）。
@@ -305,4 +309,4 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 
 - 电视看板的「今天」和红色时间线用电视本机时区。
 - 电视看板固定像素版面，小屏幕需要卷动。
-- 受 Apps Script 配额限制（执行时间 6 分钟、每日总量）；单次提交上限 200 笔就是为此设的。
+- 受 Apps Script 配额限制（执行时间 6 分钟、每日总量）；借用单次上限 200 笔就是为此设的（每笔要做冲突检查）；特殊状态不检查冲突、一次写完，所以放宽到 1000 笔。

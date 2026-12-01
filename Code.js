@@ -314,6 +314,9 @@ const SPECIAL_STATUS_RECORD_HEADERS = [
 // 单次提交最多会产生几笔记录。打错年份（例如结束日期打成明年）会一口气展开成几百笔，
 // 很容易超过 Apps Script 6 分钟的执行上限、写到一半中断，所以直接挡下来。
 const MAX_RECORDS_PER_SUBMIT = 200;
+// 🚧 特殊状态另外放宽：不用检查时段冲突、一次 setValues 写完，几百笔也只要几秒；
+// 考试场地这类「很多间教室 × 很多天」常常超过 200 笔。维护者定（2026-12-01），R-BK-07
+const MAX_SPECIAL_STATUS_PER_SUBMIT = 1000;
 
 function parseIsoDate_(str, label) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || "").trim());
@@ -368,10 +371,12 @@ function expandDates_(useDate, endDateStr, recurWeekdays) {
   return dates;
 }
 
-function assertWithinSubmitLimit_(count) {
-  if (count > MAX_RECORDS_PER_SUBMIT) {
+// limit 不传 = 借用记录的上限（200）；特殊状态传 MAX_SPECIAL_STATUS_PER_SUBMIT
+function assertWithinSubmitLimit_(count, limit) {
+  const max = limit || MAX_RECORDS_PER_SUBMIT;
+  if (count > max) {
     throw new Error(
-      `⛔ 这次提交会产生 ${count} 笔记录，超过单次上限 ${MAX_RECORDS_PER_SUBMIT} 笔。请检查日期范围是否打错，或分批提交。`,
+      `⛔ 这次提交会产生 ${count} 笔记录，超过单次上限 ${max} 笔。请缩小范围分批提交；如果是日期打错（例如年份），请先改正。`,
     );
   }
 }
@@ -479,7 +484,7 @@ function createSpecialStatusEntries(payload) {
   if (!payload.useDate) throw new Error("⛔ 请选择日期。");
 
   const dates = expandDates_(payload.useDate, payload.endDate, payload.recurWeekdays);
-  assertWithinSubmitLimit_(dates.length * venues.length * statusNames.length);
+  assertWithinSubmitLimit_(dates.length * venues.length * statusNames.length, MAX_SPECIAL_STATUS_PER_SUBMIT);
 
   // 场地编号 -> 场地名称 对照表，标记记录里直接存场地名称，方便之后不用每次都反查《场地编号》
   const venueNameMap = {};

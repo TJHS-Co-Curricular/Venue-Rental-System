@@ -51,7 +51,7 @@ function menuExportYearMatrix() {
   ss.toast("正在导出，大约要半分钟到一分钟，请不要关掉这个页面…", "📦 导出年度矩阵", -1);
   let res;
   try {
-    res = exportYearMatrix(year);
+    res = exportYearMatrix_(year);
   } catch (err) {
     ss.toast("", "", 1);
     ui.alert("导出失败", String(err && err.message ? err.message : err), ui.ButtonSet.OK);
