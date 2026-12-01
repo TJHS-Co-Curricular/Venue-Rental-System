@@ -571,7 +571,17 @@
           <button class="btn btn-outline-secondary" onclick="openLinkInNewTab('tableLinkUrl')"
             title="点击在新窗口打开">点击</button>
         </div>
+        <button type="button" class="btn btn-outline-dark fw-bold" id="exportYearBtn" onclick="exportYearMatrixClick()"
+          title="把一整年的借用记录按月份排成矩阵，导出成一个新的 Google 试算表（年尾存档用）">📦 导出年度矩阵</button>
       </div>
+    </div>
+
+    <!-- 📦 年度矩阵导出完成：显示新试算表的连结 -->
+    <div class="alert alert-success d-none d-flex justify-content-between align-items-center gap-3" id="exportResultBanner"
+      role="status">
+      <span id="exportResultText"></span>
+      <button type="button" class="btn-close" aria-label="关闭"
+        onclick="document.getElementById('exportResultBanner').classList.add('d-none')"></button>
     </div>
 
     <!-- ⚠️ 载入失败时显示在这里（附"重试"按钮），不会让画面卡在"载入中"的遮罩 -->
@@ -1876,6 +1886,62 @@
         return;
       }
       window.open(url, '_blank');
+    }
+
+    // 📦 导出年度矩阵：后端产生一个新的 Google 试算表（每月一张矩阵分页），这里只负责问年份和显示连结
+    let exportInFlight = false;
+
+    function exportYearMatrixClick() {
+      if (exportInFlight || writeInFlight) return;
+      const now = new Date();
+      // 上半年预设导出去年（年尾存档），下半年预设今年
+      const defYear = now.getMonth() < 6 ? now.getFullYear() - 1 : now.getFullYear();
+      const input = prompt('要导出哪一年的借用矩阵？\n（借用记录只保留今年和去年，更早的已经清理掉了）', String(defYear));
+      if (input === null) return;
+      const year = Number(String(input).trim());
+      if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+        alert('⚠️ 请输入 4 位数的年份，例如 ' + defYear);
+        return;
+      }
+      exportInFlight = true;
+      document.getElementById('exportYearBtn').disabled = true;
+      showLoading(true, `正在导出 ${year} 年的借用矩阵（12 个月，大约要半分钟到一分钟）...`);
+      google.script.run
+        .withSuccessHandler(function (res) {
+          exportInFlight = false;
+          document.getElementById('exportYearBtn').disabled = false;
+          showLoading(false);
+          showExportResult(res);
+        })
+        .withFailureHandler(function (err) {
+          exportInFlight = false;
+          document.getElementById('exportYearBtn').disabled = false;
+          showLoading(false);
+          alert(formatOpError(err));
+        })
+        .exportYearMatrix(year);
+    }
+
+    function showExportResult(res) {
+      const box = document.getElementById('exportResultText');
+      box.textContent = `✅ 已导出 ${res.year} 年借用矩阵：借用 ${res.count} 笔、特殊状态 ${res.statusCount} 笔。`;
+      const url = String(res.url || '');
+      if (url.indexOf('https://docs.google.com/') === 0) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.className = 'alert-link ms-1';
+        a.textContent = '打开「' + (res.name || '试算表') + '」';
+        box.appendChild(a);
+      }
+      const tip = document.createElement('span');
+      tip.className = 'small ms-2';
+      tip.textContent = '（文件在系统拥有者的 Google Drive' + (res.sharedWith ? '，已加你为编辑者' : '') +
+        '；要 Excel 在试算表里按「文件 → 下载 → Microsoft Excel」）';
+      box.appendChild(tip);
+      document.getElementById('exportResultBanner').classList.remove('d-none');
+      showToast('✅ 年度矩阵已导出');
     }
 
     function showLoading(status, msg) {

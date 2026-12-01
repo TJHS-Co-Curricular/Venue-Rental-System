@@ -31,6 +31,7 @@
 ```
 Code.js             后端主体（线上叫 Code.gs）：路由、权限、CRUD、冲突检测、整批编辑、日志、缓存、公告、电视看板资料、维护工具
 Cleanup.js          定期清理（线上叫 Cleanup.gs）：回收站/操作日志、过期借用月份表、触发器安装
+Export.js           年度矩阵导出（线上叫 Export.gs）：exportYearMatrix(year) 产生新的 Google 试算表
 Admin.html          管理端（矩阵、借用 / 特殊状态表单、整批编辑、特殊状态记录）
 Table.html          矩阵总表 + 右侧公告栏（自动活动预告）
 Viewver.html        日历视图（FullCalendar）。文件名就是 Viewver（历史拼写），不要改
@@ -47,7 +48,7 @@ Docs/
   Google Sheets 场地借用系统开发.md   早期开发对话记录（约 650KB）。有早期 / 其他项目的片段，不是现在的设计，参考时要甄别
 ```
 
-- `Code.gs` 与 `Cleanup.gs` 在同一个 Apps Script 项目，共享全局作用域（`Cleanup.gs` 直接用 `Code.gs` 的常量和辅助函数）。两个文件里**不能有同名的顶层 `const`**，否则整个项目载入失败。
+- `Code.gs`、`Cleanup.gs`、`Export.gs` 在同一个 Apps Script 项目，共享全局作用域（后两个直接用 `Code.gs` 的常量和辅助函数）。这几个文件里**不能有同名的顶层 `const`**，否则整个项目载入失败（`Export.gs` 的常量一律 `EXPORT_` 开头）。
 - 仓库里**没有**自动化测试。旧会话写的测试脚本放在 Claude 项目「Venue-Rental-System」的 `claude/src/test/`，没有进 git，见 `HANDOFF.md`。
 
 ## 编码规范与命名约定
@@ -76,6 +77,7 @@ clasp login                      # 要用学校账号 zjchong@tsunjin.edu.my 登
 # 语法检查（改完必做）
 node --check Code.js
 node --check Cleanup.js
+node --check Export.js
 # HTML 的内联 <script>：抽出来用 new Function() 检查（见下方「测试」）
 
 # 推送到 Apps Script（会让线上项目变成本地文件夹的样子）
@@ -97,7 +99,7 @@ clasp deploy -i AKfycbysW08R9szQRi7xvvdto4MPPV2DsxSWnvtUr4-u2hlR8Pg4_a4q5Go4Eg4d
 
 1. **不要用「新增部署」更新程序**：会产生新网址，旧网址和电视看板继续跑旧代码。一律编辑原部署（ID `AKfycbysW08R…`）。
 2. **不要 `clasp pull`**：会用线上版本覆盖本地还没推上去的修改。`clasp push` 会删掉线上有、本地没有的文件。
-3. **文件名不能改**：`Viewver.html`（拼法就是这样，`PUBLIC_PAGES` 引用它）；`Code` / `Cleanup` / `Admin` / `Table` / `TVBoard` 都被代码引用。
+3. **文件名不能改**：`Viewver.html`（拼法就是这样，`PUBLIC_PAGES` 引用它）；`Code` / `Cleanup` / `Export` / `Admin` / `Table` / `TVBoard` 都被代码引用。
 4. **函数名 `cleanupOldTrashAndAuditLogs` 不能改**：已安装的定时触发器绑定这个名字。`onEdit` 是简易触发器，整个项目只能有一个。
 5. **工作表名称和表头文字不能改**：《场地编号》《特殊状态》《公告栏》《已删除记录(回收站)》《操作日志》、月份表名 `yyyy-MM`、`HEADERS` 的栏名。《场地编号》A 栏 = 场地编号、B 栏 = 场地名称是**按位置**读的。
 6. **删除特殊状态不能用 `deleteRow()`**：同一行 A 栏的状态定义会一起被删掉。只能 `getRange(行, 3, 1, 8).deleteCells(ROWS)`。
@@ -182,7 +184,7 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 | 类别 | 规则 | 函数 |
 |---|---|---|
 | 页面路由 | `doGet()`：`PUBLIC_PAGES`（`view`/`table`/`tv`）直接回传；**其他任何 page 值**一律当管理端，先过 `checkAdminWhitelist_()` | `doGet` |
-| 管理员写入/读取 | 第一行 `requireAdminAccess()` | `createRecord`、`updateRecord`、`updateBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`saveAnnouncementContent`、`readRecordsForAdmin`、`readBatch` |
+| 管理员写入/读取 | 第一行 `requireAdminAccess()` | `createRecord`、`updateRecord`、`updateBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`saveAnnouncementContent`、`readRecordsForAdmin`、`readBatch`、`exportYearMatrix` |
 | 拥有者维护 | 第一行 `requireOwner_()`（`getActiveUser() === getEffectiveUser()`，只有拥有者本人在编辑器运行才成立） | `migrateAllSheetsToSplitTimeSchema`、`fixTimeColumnFormatting`、`clearConfigCache`、`cleanupOldBookingMonthSheets`、`installMonthlyCleanupTrigger`、`uninstallMonthlyCleanupTrigger` |
 | 定时触发器入口 | `isGenuineTriggerEvent_(e, 名称)` 比对 `e.triggerUid` 是项目里真实存在的触发器，否则退回 `requireOwner_()`。**函数名不能改**（已安装的触发器绑定这个名字） | `cleanupOldTrashAndAuditLogs(e)` |
 | 公开读取 | 不需白名单，只读 | `getVenuesFromSheet`、`getUnitsFromSheet`、`getUnitColorMap`、`getSpecialStatusesFromSheet`、`getHolidaySettings`、`readRecordsForMonth`、`readRecordsForRange`、`readSpecialStatusForMonth`、`readSpecialStatusForRange`、`readSpecialStatusList`、`getTvBoardWeekData`、`getAnnouncementContent`、`getWebAppUrl` |
@@ -267,6 +269,13 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 - 事件区块用绝对定位按分钟换算像素（同场地同时段不会重叠，所以不需要并排排版）。07:00 与 22:00 标签分别 `translateY(0)` / `translateY(-100%)`，避免被裁掉。
 - 特殊状态颜色用每笔的 `s.color`，写进该栏的 `--special-tint`。
 - 每 5 分钟刷新（`boardRequestInFlight` 防叠加，失败保留画面并 1 分钟后重试）；每 6 小时 `safeReload()`：网络正常且 `getWebAppUrl()` 叫得到才 `location.reload()`，否则 10 分钟后再试。
+
+## 年度矩阵导出（Export.gs）
+
+- `exportYearMatrix(year)`：`requireAdminAccess()` → 读《场地编号》（场地、单位颜色、假期）、特殊状态、12 个月的 `readRecordsForMonth()` → `SpreadsheetApp.create()` 建新试算表（拥有者的 Drive），第一张「说明与单位」+ 每月一张 `yyyy-MM` 分页 → 非拥有者导出时 `addEditor(操作人)` → 写一笔操作日志「导出年度矩阵」。整年没有任何资料就报错，不建空文件。
+- **不拿写入锁**：只读资料库、写的是另一个文件，导出要几十秒，拿锁会挡住其他管理员登记；只有写操作日志那一下 `withScriptLock_`。
+- 月份分页：第 1 行标题、第 2 行说明、第 3 行日期表头（`EXPORT_HEADER_ROWS`），冻结 3 行 2 栏。整块先 `setNumberFormat('@')` 再写（「12 08:00-10:00」不能被转成日期）。格子 = `单位编号 时间`，多笔按开始时间排、换行；底色：一个颜色 = 单位色，几个颜色 = 浅灰，没设颜色 = 淡蓝；只有特殊状态 = 状态色混白（`exportTint_`）；空格子假期黄 / 周末浅灰。场地照《场地编号》顺序（不是管理端的楼栋分组），记录里的场地找不到（编号或名称都对不上）就加在最后，名称写「（已不在《场地编号》）」。
+- 资料保留只有今年 + 去年（R-CU-02），导出是年度存档的方法（R-CU-04）。
 
 ## 定期清理（Cleanup.gs）
 
