@@ -485,6 +485,8 @@ function createSpecialStatusEntries(payload) {
 
   const dates = expandDates_(payload.useDate, payload.endDate, payload.recurWeekdays);
   assertWithinSubmitLimit_(dates.length * venues.length * statusNames.length, MAX_SPECIAL_STATUS_PER_SUBMIT);
+  // 填写人跟借用记录同一个格式："姓名 (email)"（名单没填姓名就只有 email）。2026-12-01 以前只存 email
+  const fillerLabel = getCurrentUserDisplayLabel_(operatorEmail);
 
   // 场地编号 -> 场地名称 对照表，标记记录里直接存场地名称，方便之后不用每次都反查《场地编号》
   const venueNameMap = {};
@@ -508,7 +510,7 @@ function createSpecialStatusEntries(payload) {
             venueNameMap[venueCode] || "",
             statusName,
             formattedUseDate,
-            operatorEmail,
+            fillerLabel,
             formattedFillDate,
             timestamp,
           ]);
@@ -532,6 +534,25 @@ function createSpecialStatusEntries(payload) {
 
 // 读取某个日期区间内的特殊状态标记（Table.html/Viewver.html 用，逻辑对齐 readRecordsForRange：
 // 传回的 date 已经统一转回 "yyyy-MM-dd"，方便前端直接用字符串比较）
+// 旧的特殊状态记录「填写人」只存了 email；显示时查管理员名单补成 "姓名 (email)"，跟借用记录一致。
+// 名单只在真的遇到纯 email 时读一次；查不到姓名就保持原样。只改回传的文字，表格不动
+function makeSpecialStatusFillerLabeler_() {
+  let directory = null;
+  return (raw) => {
+    const text = String(raw || "").trim();
+    if (!/^[^\s@()]+@[^\s@()]+$/.test(text)) return text;
+    if (directory === null) {
+      try {
+        directory = readAdminDirectory_();
+      } catch (e) {
+        directory = new Map();
+      }
+    }
+    const name = directory.get(text.toLowerCase());
+    return name ? `${name} (${text})` : text;
+  };
+}
+
 function readSpecialStatusForRange(startDateStr, endDateStr) {
   try {
     if (!startDateStr || !endDateStr) return [];
@@ -545,6 +566,7 @@ function readSpecialStatusForRange(startDateStr, endDateStr) {
     const statusIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("状态名称");
     const dateIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("使用日期");
     const fillerIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("填写人");
+    const fillerLabel = makeSpecialStatusFillerLabeler_();
     const results = [];
     for (let i = 0; i < data.length; i++) {
       if (!String(data[i][idIdx] || "").trim()) continue;
@@ -559,7 +581,7 @@ function readSpecialStatusForRange(startDateStr, endDateStr) {
         status: statusName,
         color: colorMap.get(statusName) || "",
         date: dateVal,
-        filler: String(data[i][fillerIdx] || "").trim(),
+        filler: fillerLabel(data[i][fillerIdx]),
       });
     }
     return results;
@@ -597,6 +619,7 @@ function readSpecialStatusList() {
     const statusIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("状态名称");
     const dateIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("使用日期");
     const fillerIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("填写人");
+    const fillerLabel = makeSpecialStatusFillerLabeler_();
     const list = [];
     for (let i = 0; i < data.length; i++) {
       const id = String(data[i][idIdx] || "").trim();
@@ -607,7 +630,7 @@ function readSpecialStatusList() {
         venueName: String(data[i][venueNameIdx] || "").trim(),
         status: String(data[i][statusIdx] || "").trim(),
         date: normalizeDateToISO(data[i][dateIdx]),
-        filler: String(data[i][fillerIdx] || "").trim(),
+        filler: fillerLabel(data[i][fillerIdx]),
       });
     }
     list.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
@@ -658,10 +681,10 @@ function normalizeDateToISO(val) {
   if (val === null || val === undefined) return "";
   if (val instanceof Date)
     return Utilities.formatDate(val, Session.getScriptTimeZone(), "yyyy-MM-dd");
-  var str = String(val).trim();
+  const str = String(val).trim();
   if (!str) return "";
   if (str.indexOf("/") !== -1) {
-    var parts = str.split("/");
+    const parts = str.split("/");
     if (parts.length === 3) {
       if (parts[2].length === 4)
         return (
@@ -682,7 +705,7 @@ function normalizeDateToISO(val) {
     }
   }
   if (str.indexOf("-") !== -1) {
-    var parts = str.split("-");
+    const parts = str.split("-");
     if (parts.length === 3) {
       if (parts[0].length === 4)
         return (

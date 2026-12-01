@@ -2,1421 +2,1421 @@
 <html>
 
 <head>
-    <meta charset="UTF-8">
-    <title>场地借用表 · 总表</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        :root {
-            --accent: #2f6fed;
-            --accent-dark: #1f4fb8;
-            --ink: #1f2733;
-            --muted: #64748b;
-            --grid-line: #dde3ea;
-            --header-bg: #f4f6fa;
-            --panel-bg: #ffffff;
-            --page-bg: #f6f7fb;
-            --today-tint: #eaf2ff;
-            --sticky-col1-w: 120px; /* 矩阵「场地」栏（编号 + 名称）的固定宽度，宽屏幕放宽（见下方 @media） */
-            --holiday-tint: #fff59d; /* 🏖️ 假期格子的黄色底 */
-            --holiday-head: #fde047; /* 🏖️ 假期表头的黄色（比格子深一点） */
-        }
-
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            padding: 12px 16px;
-            background-color: var(--page-bg);
-            font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
-            color: var(--ink);
-        }
-
-        .page-title {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin: 0 4px 0 2px;
-            font-size: 22px;
-            white-space: nowrap;
-            font-weight: 700;
-            color: var(--ink);
-        }
-
-        .page-title .sub {
-            font-size: 12px;
-            font-weight: 500;
-            color: var(--muted);
-            margin-left: 4px;
-        }
-
-        .toolbar-row {
-            gap: 12px;
-            flex-wrap: wrap;
-        }
-
-        /* 🎨 图例：改成一颗颗圆角色块 chip，比原本的表格线条更现代、也更容易一眼扫过 */
-        .legend-chips {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px 14px;
-            background: var(--panel-bg);
-            border: 1px solid var(--grid-line);
-            border-radius: 12px;
-            padding: 10px 14px;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-        }
-
-        /* 一条图例条里放几组，每组：小标题 + 色块 */
-        .legend-bar {
-            padding: 6px 12px;
-            gap: 4px 22px;
-        }
-
-        .legend-group {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 4px 12px;
-        }
-
-        .legend-group.d-none {
-            display: none !important;
-        }
-
-        .legend-label {
-            font-size: 12.5px;
-            font-weight: 700;
-            color: var(--muted);
-            white-space: nowrap;
-        }
-
-        .legend-items {
-            display: contents;
-        }
-
-        .legend-chip {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 12.5px;
-            color: var(--ink);
-            white-space: nowrap;
-        }
-
-        .legend-swatch {
-            width: 14px;
-            height: 14px;
-            border-radius: 4px;
-            border: 1px solid rgba(0, 0, 0, 0.12);
-            flex: 0 0 auto;
-        }
-
-        .month-picker-card {
-            background: var(--panel-bg);
-            border: 1px solid var(--grid-line);
-            border-radius: 12px;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-            padding: 8px 12px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        /* 🆕 表格 + 右侧公告栏并排显示的容器 */
-        .content-row {
-            display: flex;
-            align-items: flex-start;
-            gap: 16px;
-        }
-
-        .excel-table-wrapper {
-            /* 高度跟着屏幕：扣掉上面的标题列 + 图例条（--top-h 由 fitMatrixHeight() 量出来） */
-            max-height: calc(100vh - var(--top-h, 150px) - 24px);
-            min-height: 300px;
-            overflow: auto;
-            border: 1px solid var(--grid-line);
-            border-radius: 12px;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-            background: var(--panel-bg);
-            /* 🔧 原本靠 .matrix-table { width: 50% } 让表格只占容器一半宽度，右边留白。
-               现在右边留白要放公告栏，改成在这一层（wrapper）固定占比，
-               .matrix-table 改回 100%（填满自己的 wrapper）。表格 70% / 公告栏 30%，
-               公告栏那边的 .announcement-panel 用 flex: 1 1 0 吃剩下的空间，两边比例改这里就够了，
-               不用去动 .announcement-panel */
-            flex: 1 1 0;
-            min-width: 0;
-        }
-
-        /* 📢 公告栏：只放自动生成的活动预告（renderEventPreview）。
-           以前下半部有手写的「其他公告」（《公告栏》A2 的 Markdown），2026-11-28 维护者决定拿掉 */
-        .announcement-panel {
-            /* 公告栏宽度跟屏幕走（1366 约 300px、2560 约 420px），矩阵吃剩下的全部宽度 */
-            flex: 0 0 clamp(280px, 22vw, 440px);
-            max-height: calc(100vh - var(--top-h, 150px) - 24px);
-            min-height: 300px;
-            overflow-y: auto;
-            border: 1px solid var(--grid-line);
-            border-radius: 12px;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-            background: var(--panel-bg);
-            padding: 16px 20px;
-        }
-
-        .announcement-panel::-webkit-scrollbar {
-            width: 10px;
-        }
-
-        .announcement-panel::-webkit-scrollbar-thumb {
-            background: #c7ced9;
-            border-radius: 6px;
-        }
-
-        .announcement-header {
-            display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 10px;
-            margin-bottom: 12px;
-            padding-bottom: 10px;
-            border-bottom: 2px solid var(--grid-line);
-        }
-
-        .announcement-title {
-            font-size: 18px;
-            font-weight: 700;
-            color: var(--ink);
-            white-space: nowrap;
-        }
-
-        .announcement-updated {
-            font-size: 11.5px;
-            color: var(--muted);
-            white-space: nowrap;
-        }
-
-        /* 🎭 活动预告：公告栏上半部，根据所选月份的借用记录自动生成（只看大讲堂/大礼堂/伯才堂），
-           按日期分组。看本月时，已经过去的日子变淡、今天标「今天」。 */
-        .announcement-panel {
-            position: relative; /* 让 .pv-day 的 offsetTop 以公告栏为基准，自动卷到今天时用 */
-        }
-
-        /* 公告栏卷动时，"📢 公告栏"标题固定在最上面（往下卷到今天也看得到是哪一块） */
-        .announcement-panel .announcement-header {
-            position: sticky;
-            top: -16px;
-            z-index: 2;
-            background: var(--panel-bg);
-            margin: -16px -20px 12px;
-            padding: 16px 20px 10px;
-        }
-
-        .pv-section-title {
-            display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 8px;
-            font-size: 15px;
-            font-weight: 700;
-            color: var(--accent-dark);
-            margin: 2px 0 10px;
-        }
-
-        .pv-section-title .sub {
-            font-size: 11.5px;
-            font-weight: 500;
-            color: var(--muted);
-            white-space: nowrap;
-        }
-
-        .pv-day {
-            margin-bottom: 12px;
-        }
-
-        .pv-day.past {
-            opacity: 0.45;
-        }
-
-        .pv-date {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 6px;
-            font-size: 13.5px;
-            font-weight: 700;
-            color: var(--ink);
-            padding: 3px 0;
-            border-bottom: 1px dashed var(--grid-line);
-            margin-bottom: 6px;
-        }
-
-        .pv-tag {
-            font-size: 11px;
-            font-weight: 700;
-            padding: 1px 7px;
-            border-radius: 999px;
-            line-height: 1.5;
-        }
-
-        .pv-tag.today {
-            background: var(--accent);
-            color: #fff;
-        }
-
-        .pv-tag.holiday {
-            background: var(--holiday-tint);
-            color: #854d0e;
-            border: 1px solid #eab308;
-        }
-
-        .pv-day.today .pv-date {
-            color: var(--accent-dark);
-        }
-
-        .pv-item {
-            display: block;
-            border: 1px solid var(--grid-line);
-            border-left: 5px solid #cbd5e1;
-            border-radius: 8px;
-            padding: 6px 10px;
-            margin-bottom: 6px;
-            background: #fff;
-            cursor: pointer;
-            transition: background 0.15s;
-        }
-
-        .pv-item:hover {
-            background: var(--header-bg);
-        }
-
-        .pv-line1 {
-            display: flex;
-            align-items: baseline;
-            gap: 8px;
-            font-size: 12.5px;
-        }
-
-        .pv-hall {
-            font-weight: 700;
-            color: var(--accent-dark);
-            white-space: nowrap;
-        }
-
-        .pv-time {
-            color: #c0392b;
-            font-weight: 700;
-            font-variant-numeric: tabular-nums;
-            white-space: nowrap;
-        }
-
-        .pv-event {
-            font-size: 14px;
-            font-weight: 700;
-            color: var(--ink);
-            line-height: 1.45;
-            word-break: break-word;
-        }
-
-        .pv-unit {
-            font-size: 12px;
-            color: var(--muted);
-            word-break: break-word;
-        }
-
-        .pv-item.pv-status {
-            background: #fffbeb;
-            font-size: 13px;
-            font-weight: 600;
-            color: #92400e;
-        }
-
-        .pv-empty {
-            color: var(--muted);
-            font-size: 13px;
-            text-align: center;
-            padding: 18px 8px;
-        }
-
-        .pv-note {
-            font-size: 12px;
-            color: var(--muted);
-            background: var(--header-bg);
-            border-radius: 6px;
-            padding: 5px 8px;
-            margin-bottom: 10px;
-        }
-
-        /* 细一点、圆角的滚动条（仅 WebKit 系浏览器生效，其他浏览器会退回默认样式，不影响功能） */
-        .excel-table-wrapper::-webkit-scrollbar {
-            width: 10px;
-            height: 10px;
-        }
-
-        .excel-table-wrapper::-webkit-scrollbar-thumb {
-            background: #c7ced9;
-            border-radius: 6px;
-        }
-
-        .excel-table-wrapper::-webkit-scrollbar-track {
-            background: transparent;
-        }
-
-        /* 🔧 固定版面（2026-12-01）：场地栏固定宽，日期格平分剩下的宽度，表格永远填满自己的框。
-           min-width 用 --days（当月天数）× 26px 保底，屏幕太窄才出现左右卷动 */
-        .matrix-table {
-            width: 100%;
-            min-width: calc(var(--sticky-col1-w) + var(--days, 31) * 26px);
-            table-layout: fixed;
-            border-collapse: collapse;
-            font-size: 14px;
-            background: var(--panel-bg);
-        }
-
-        .matrix-table th,
-        .matrix-table td {
-            border: 1px solid var(--grid-line);
-            text-align: center;
-            vertical-align: middle;
-            padding: 4px 2px;
-            line-height: 1.25;
-            white-space: nowrap;
-            overflow: hidden;
-        }
-
-        .matrix-table th {
-            background-color: var(--header-bg);
-            color: var(--ink);
-            font-weight: 600;
-            position: sticky;
-            top: 0;
-            z-index: 10;
-            border-bottom: 2px solid #c2cbd8;
-            padding: 6px 3px;
-            box-shadow: 0 1px 0 rgba(15, 23, 42, 0.03);
-        }
-
-        /* 左上角两个表头格同时是"顶部固定"和"左侧固定"，层级要比表身的固定栏高，
-           否则垂直卷动时表身的场地编号会盖过表头 */
-        .matrix-table th.sticky-left-1 {
-            z-index: 12;
-        }
-
-        .matrix-table tbody tr:hover td {
-            background-color: #f5f8ff;
-        }
-
-        .matrix-table tbody tr:hover td.sticky-left-1 {
-            background-color: #eef3ff !important;
-        }
-
-        /* 🔧 第一栏固定宽度（--sticky-col1-w），第二栏的 left 直接接在它后面。
-           以前第一栏 min-width 50px、第二栏却 left: 30px，横向卷动时第二栏会盖住约 20px 的场地编号 */
-        /* 🔧 场地只有一栏（2026-12-01）：编号粗体 + 名称小字灰色（名称空或等于编号就不显示）。
-           宽度由 <colgroup id="matrixCols"> 决定（--sticky-col1-w），日期格平分剩下的宽度 */
-        .sticky-left-1 {
-            position: sticky;
-            left: 0;
-            background-color: #fafbfd !important;
-            z-index: 11;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            text-align: left !important;
-            padding-left: 8px !important;
-            box-shadow: 2px 0 4px rgba(15, 23, 42, 0.05);
-        }
-
-        .v-code {
-            font-weight: 600;
-        }
-
-        .v-name {
-            margin-left: 5px;
-            font-size: 12px;
-            color: var(--muted);
-        }
-
-        .day-col {
-            font-size: 12px;
-        }
-
-        /* 星期一前面一条粗线，一眼分出每一周 */
-        .matrix-table .week-start {
-            border-left: 2px solid #94a3b8;
-        }
-
-        /* 格子里的单位编号（只有一个单位时）；几个不同单位时用 .check-badge 写笔数 */
-        .unit-code {
-            display: block;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            font-size: 12px;
-            font-weight: 700;
-            line-height: 1;
-            pointer-events: none;
-        }
-
-        .clickable-cell {
-            cursor: pointer !important;
-            transition: background-color 0.12s ease;
-        }
-
-        .clickable-cell:hover {
-            background-color: #dbe7ff !important;
-        }
-
-        /* ✅ 打勾格改成小圆徽章，比纯文字勾更醒目、也更容易点中 */
-        .check-badge {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 18px;
-            height: 18px;
-            border-radius: 50%;
-            background: var(--accent);
-            color: #fff;
-            font-size: 11px;
-            line-height: 1;
-            font-weight: 700;
-        }
-
-        .weekend-header {
-            background-color: #ffe4e8 !important;
-            color: #c0284a;
-            font-weight: 700;
-        }
-
-        .weekend-cell {
-            background-color: #fff5f6 !important;
-        }
-
-        /* 🆕 今天所在的那一列加上高亮，一眼就能在长长的月份矩阵里找到今天 */
-        .today-header {
-            background-color: var(--accent) !important;
-            color: #fff !important;
-            box-shadow: inset 0 -2px 0 var(--accent-dark);
-        }
-
-        .today-cell {
-            background-color: var(--today-tint) !important;
-        }
-
-        .today-cell.weekend-cell {
-            background-color: #eef2ff !important;
-        }
-
-        /* 🏖️ 假期（来自《场地编号》表的【假期设定(月)/开始(日期)/结束(日期)】）：整列填黄色底。
-           放在 weekend/today 规则后面，优先级比它们高——假期遇到周末或今天都还是显示黄色
-           （表头的"今天"蓝色标记例外，方便找到今天）。有借用记录的格子用 inline style 染单位色、
-           带 !important，所以会盖过这里的黄色，借用信息不会被假期底色吃掉 */
-        .holiday-header {
-            background-color: var(--holiday-head) !important;
-            color: #854d0e !important;
-            font-weight: 700;
-        }
-
-        .holiday-cell,
-        .holiday-cell.weekend-cell,
-        .holiday-cell.today-cell {
-            background-color: var(--holiday-tint) !important;
-        }
-
-        .empty-col {
-            background: #f1f2f5;
-            color: #b6bcc7;
-        }
-
-        .loading-overlay {
-            display: block;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(255, 255, 255, 0.92);
-            z-index: 9999;
-        }
-
-        .loading-box {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            text-align: center;
-        }
-
-        .loading-box .spinner-border {
-            color: var(--accent) !important;
-        }
-
-        @media (min-width: 1800px) {
-            :root {
-                --sticky-col1-w: 160px;
-            }
-        }
-
-        @media (max-width: 640px) {
-            body {
-                padding: 10px;
-            }
-
-            .toolbar-row {
-                flex-direction: column;
-                align-items: stretch !important;
-            }
-
-            .content-row {
-                flex-direction: column;
-            }
-
-            .excel-table-wrapper,
-            .announcement-panel {
-                width: 100%;
-                flex: 1 1 auto;
-                max-height: none;
-            }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <title>场地借用表 · 总表</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root {
+      --accent: #2f6fed;
+      --accent-dark: #1f4fb8;
+      --ink: #1f2733;
+      --muted: #64748b;
+      --grid-line: #dde3ea;
+      --header-bg: #f4f6fa;
+      --panel-bg: #ffffff;
+      --page-bg: #f6f7fb;
+      --today-tint: #eaf2ff;
+      --sticky-col1-w: 120px; /* 矩阵「场地」栏（编号 + 名称）的固定宽度，宽屏幕放宽（见下方 @media） */
+      --holiday-tint: #fff59d; /* 🏖️ 假期格子的黄色底 */
+      --holiday-head: #fde047; /* 🏖️ 假期表头的黄色（比格子深一点） */
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      padding: 12px 16px;
+      background-color: var(--page-bg);
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      color: var(--ink);
+    }
+
+    .page-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 4px 0 2px;
+      font-size: 22px;
+      white-space: nowrap;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .page-title .sub {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-left: 4px;
+    }
+
+    .toolbar-row {
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* 🎨 图例：改成一颗颗圆角色块 chip，比原本的表格线条更现代、也更容易一眼扫过 */
+    .legend-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      background: var(--panel-bg);
+      border: 1px solid var(--grid-line);
+      border-radius: 12px;
+      padding: 10px 14px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    /* 一条图例条里放几组，每组：小标题 + 色块 */
+    .legend-bar {
+      padding: 6px 12px;
+      gap: 4px 22px;
+    }
+
+    .legend-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+
+    .legend-group.d-none {
+      display: none !important;
+    }
+
+    .legend-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .legend-items {
+      display: contents;
+    }
+
+    .legend-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .legend-swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1px solid rgba(0, 0, 0, 0.12);
+      flex: 0 0 auto;
+    }
+
+    .month-picker-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--grid-line);
+      border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* 🆕 表格 + 右侧公告栏并排显示的容器 */
+    .content-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .excel-table-wrapper {
+      /* 高度跟着屏幕：扣掉上面的标题列 + 图例条（--top-h 由 fitMatrixHeight() 量出来） */
+      max-height: calc(100vh - var(--top-h, 150px) - 24px);
+      min-height: 300px;
+      overflow: auto;
+      border: 1px solid var(--grid-line);
+      border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      background: var(--panel-bg);
+      /* 🔧 原本靠 .matrix-table { width: 50% } 让表格只占容器一半宽度，右边留白。
+         现在右边留白要放公告栏，改成在这一层（wrapper）固定占比，
+         .matrix-table 改回 100%（填满自己的 wrapper）。表格 70% / 公告栏 30%，
+         公告栏那边的 .announcement-panel 用 flex: 1 1 0 吃剩下的空间，两边比例改这里就够了，
+         不用去动 .announcement-panel */
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    /* 📢 公告栏：只放自动生成的活动预告（renderEventPreview）。
+       以前下半部有手写的「其他公告」（《公告栏》A2 的 Markdown），2026-11-28 维护者决定拿掉 */
+    .announcement-panel {
+      /* 公告栏宽度跟屏幕走（1366 约 300px、2560 约 420px），矩阵吃剩下的全部宽度 */
+      flex: 0 0 clamp(280px, 22vw, 440px);
+      max-height: calc(100vh - var(--top-h, 150px) - 24px);
+      min-height: 300px;
+      overflow-y: auto;
+      border: 1px solid var(--grid-line);
+      border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      background: var(--panel-bg);
+      padding: 16px 20px;
+    }
+
+    .announcement-panel::-webkit-scrollbar {
+      width: 10px;
+    }
+
+    .announcement-panel::-webkit-scrollbar-thumb {
+      background: #c7ced9;
+      border-radius: 6px;
+    }
+
+    .announcement-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--grid-line);
+    }
+
+    .announcement-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .announcement-updated {
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* 🎭 活动预告：公告栏上半部，根据所选月份的借用记录自动生成（只看大讲堂/大礼堂/伯才堂），
+       按日期分组。看本月时，已经过去的日子变淡、今天标「今天」。 */
+    .announcement-panel {
+      position: relative; /* 让 .pv-day 的 offsetTop 以公告栏为基准，自动卷到今天时用 */
+    }
+
+    /* 公告栏卷动时，"📢 公告栏"标题固定在最上面（往下卷到今天也看得到是哪一块） */
+    .announcement-panel .announcement-header {
+      position: sticky;
+      top: -16px;
+      z-index: 2;
+      background: var(--panel-bg);
+      margin: -16px -20px 12px;
+      padding: 16px 20px 10px;
+    }
+
+    .pv-section-title {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent-dark);
+      margin: 2px 0 10px;
+    }
+
+    .pv-section-title .sub {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .pv-day {
+      margin-bottom: 12px;
+    }
+
+    .pv-day.past {
+      opacity: 0.45;
+    }
+
+    .pv-date {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+      padding: 3px 0;
+      border-bottom: 1px dashed var(--grid-line);
+      margin-bottom: 6px;
+    }
+
+    .pv-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      line-height: 1.5;
+    }
+
+    .pv-tag.today {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .pv-tag.holiday {
+      background: var(--holiday-tint);
+      color: #854d0e;
+      border: 1px solid #eab308;
+    }
+
+    .pv-day.today .pv-date {
+      color: var(--accent-dark);
+    }
+
+    .pv-item {
+      display: block;
+      border: 1px solid var(--grid-line);
+      border-left: 5px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 6px 10px;
+      margin-bottom: 6px;
+      background: #fff;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .pv-item:hover {
+      background: var(--header-bg);
+    }
+
+    .pv-line1 {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+
+    .pv-hall {
+      font-weight: 700;
+      color: var(--accent-dark);
+      white-space: nowrap;
+    }
+
+    .pv-time {
+      color: #c0392b;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .pv-event {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    .pv-unit {
+      font-size: 12px;
+      color: var(--muted);
+      word-break: break-word;
+    }
+
+    .pv-item.pv-status {
+      background: #fffbeb;
+      font-size: 13px;
+      font-weight: 600;
+      color: #92400e;
+    }
+
+    .pv-empty {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 18px 8px;
+    }
+
+    .pv-note {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--header-bg);
+      border-radius: 6px;
+      padding: 5px 8px;
+      margin-bottom: 10px;
+    }
+
+    /* 细一点、圆角的滚动条（仅 WebKit 系浏览器生效，其他浏览器会退回默认样式，不影响功能） */
+    .excel-table-wrapper::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+
+    .excel-table-wrapper::-webkit-scrollbar-thumb {
+      background: #c7ced9;
+      border-radius: 6px;
+    }
+
+    .excel-table-wrapper::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    /* 🔧 固定版面（2026-12-01）：场地栏固定宽，日期格平分剩下的宽度，表格永远填满自己的框。
+       min-width 用 --days（当月天数）× 26px 保底，屏幕太窄才出现左右卷动 */
+    .matrix-table {
+      width: 100%;
+      min-width: calc(var(--sticky-col1-w) + var(--days, 31) * 26px);
+      table-layout: fixed;
+      border-collapse: collapse;
+      font-size: 14px;
+      background: var(--panel-bg);
+    }
+
+    .matrix-table th,
+    .matrix-table td {
+      border: 1px solid var(--grid-line);
+      text-align: center;
+      vertical-align: middle;
+      padding: 4px 2px;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .matrix-table th {
+      background-color: var(--header-bg);
+      color: var(--ink);
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-bottom: 2px solid #c2cbd8;
+      padding: 6px 3px;
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.03);
+    }
+
+    /* 左上角两个表头格同时是"顶部固定"和"左侧固定"，层级要比表身的固定栏高，
+       否则垂直卷动时表身的场地编号会盖过表头 */
+    .matrix-table th.sticky-left-1 {
+      z-index: 12;
+    }
+
+    .matrix-table tbody tr:hover td {
+      background-color: #f5f8ff;
+    }
+
+    .matrix-table tbody tr:hover td.sticky-left-1 {
+      background-color: #eef3ff !important;
+    }
+
+    /* 🔧 第一栏固定宽度（--sticky-col1-w），第二栏的 left 直接接在它后面。
+       以前第一栏 min-width 50px、第二栏却 left: 30px，横向卷动时第二栏会盖住约 20px 的场地编号 */
+    /* 🔧 场地只有一栏（2026-12-01）：编号粗体 + 名称小字灰色（名称空或等于编号就不显示）。
+       宽度由 <colgroup id="matrixCols"> 决定（--sticky-col1-w），日期格平分剩下的宽度 */
+    .sticky-left-1 {
+      position: sticky;
+      left: 0;
+      background-color: #fafbfd !important;
+      z-index: 11;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: left !important;
+      padding-left: 8px !important;
+      box-shadow: 2px 0 4px rgba(15, 23, 42, 0.05);
+    }
+
+    .v-code {
+      font-weight: 600;
+    }
+
+    .v-name {
+      margin-left: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .day-col {
+      font-size: 12px;
+    }
+
+    /* 星期一前面一条粗线，一眼分出每一周 */
+    .matrix-table .week-start {
+      border-left: 2px solid #94a3b8;
+    }
+
+    /* 格子里的单位编号（只有一个单位时）；几个不同单位时用 .check-badge 写笔数 */
+    .unit-code {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .clickable-cell {
+      cursor: pointer !important;
+      transition: background-color 0.12s ease;
+    }
+
+    .clickable-cell:hover {
+      background-color: #dbe7ff !important;
+    }
+
+    /* ✅ 打勾格改成小圆徽章，比纯文字勾更醒目、也更容易点中 */
+    .check-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      line-height: 1;
+      font-weight: 700;
+    }
+
+    .weekend-header {
+      background-color: #ffe4e8 !important;
+      color: #c0284a;
+      font-weight: 700;
+    }
+
+    .weekend-cell {
+      background-color: #fff5f6 !important;
+    }
+
+    /* 🆕 今天所在的那一列加上高亮，一眼就能在长长的月份矩阵里找到今天 */
+    .today-header {
+      background-color: var(--accent) !important;
+      color: #fff !important;
+      box-shadow: inset 0 -2px 0 var(--accent-dark);
+    }
+
+    .today-cell {
+      background-color: var(--today-tint) !important;
+    }
+
+    .today-cell.weekend-cell {
+      background-color: #eef2ff !important;
+    }
+
+    /* 🏖️ 假期（来自《场地编号》表的【假期设定(月)/开始(日期)/结束(日期)】）：整列填黄色底。
+       放在 weekend/today 规则后面，优先级比它们高——假期遇到周末或今天都还是显示黄色
+       （表头的"今天"蓝色标记例外，方便找到今天）。有借用记录的格子用 inline style 染单位色、
+       带 !important，所以会盖过这里的黄色，借用信息不会被假期底色吃掉 */
+    .holiday-header {
+      background-color: var(--holiday-head) !important;
+      color: #854d0e !important;
+      font-weight: 700;
+    }
+
+    .holiday-cell,
+    .holiday-cell.weekend-cell,
+    .holiday-cell.today-cell {
+      background-color: var(--holiday-tint) !important;
+    }
+
+    .empty-col {
+      background: #f1f2f5;
+      color: #b6bcc7;
+    }
+
+    .loading-overlay {
+      display: block;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.92);
+      z-index: 9999;
+    }
+
+    .loading-box {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+    }
+
+    .loading-box .spinner-border {
+      color: var(--accent) !important;
+    }
+
+    @media (min-width: 1800px) {
+      :root {
+        --sticky-col1-w: 160px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 10px;
+      }
+
+      .toolbar-row {
+        flex-direction: column;
+        align-items: stretch !important;
+      }
+
+      .content-row {
+        flex-direction: column;
+      }
+
+      .excel-table-wrapper,
+      .announcement-panel {
+        width: 100%;
+        flex: 1 1 auto;
+        max-height: none;
+      }
+    }
+  </style>
 </head>
 
 <body>
 
-    <div class="container-fluid p-0">
-        <!-- 🔧 标题、月份、更新时间放同一行；三种图例合成一条（2026-12-01），矩阵多出约 150px 高度 -->
-        <div id="topArea">
-            <div class="d-flex align-items-center toolbar-row mb-2">
-                <div class="page-title">
-                    🏛️ 场地借用表 <span class="sub">总表视图 · 公众浏览</span>
-                </div>
-                <div class="month-picker-card" id="monthPickerCard" style="display:inline-flex; width:auto;">
-                    <label class="fw-bold text-nowrap m-0" style="font-size:13px;">📅 切换月份</label>
-                    <select id="yearSelect" class="form-select form-select-sm" style="width:90px;"
-                        onchange="handleYearMonthChange()"></select>
-                    <select id="monthSelect" class="form-select form-select-sm" style="width:75px;"
-                        onchange="handleYearMonthChange()"></select>
-                    <input type="hidden" id="monthPicker">
-                </div>
-
-                <div class="month-picker-card ms-auto" id="updateTimeCard">
-                    <span class="fw-bold text-nowrap" style="font-size:13px;">🕒 更新时间</span>
-                    <span class="text-nowrap" id="updateTimeText" style="font-size:13px; color: var(--muted);">--</span>
-                </div>
-            </div>
-
-            <!-- 图例条：行政单位 / 特殊状态 / 假期（当月），哪一组没有内容就藏起那一组；三组都没有就整条藏起 -->
-            <div class="legend-chips legend-bar mb-2 d-none" id="legendBar">
-                <div class="legend-group d-none" id="unitLegendRow">
-                    <span class="legend-label">🏢 行政单位</span>
-                    <span class="legend-items" id="unitLegendChips"></span>
-                </div>
-                <div class="legend-group d-none" id="specialStatusLegendRow">
-                    <span class="legend-label">🚧 特殊状态</span>
-                    <span class="legend-items" id="specialStatusLegendChips"></span>
-                </div>
-                <!-- 🏖️ 当前浏览月份的假期日期（来自《场地编号》表的假期设定），这个月没有假期就藏起 -->
-                <div class="legend-group d-none" id="holidayLegendRow">
-                    <span class="legend-label">🏖️ 假期</span>
-                    <span class="legend-items" id="holidayLegendChips"></span>
-                </div>
-            </div>
+  <div class="container-fluid p-0">
+    <!-- 🔧 标题、月份、更新时间放同一行；三种图例合成一条（2026-12-01），矩阵多出约 150px 高度 -->
+    <div id="topArea">
+      <div class="d-flex align-items-center toolbar-row mb-2">
+        <div class="page-title">
+          🏛️ 场地借用表 <span class="sub">总表视图 · 公众浏览</span>
+        </div>
+        <div class="month-picker-card" id="monthPickerCard" style="display:inline-flex; width:auto;">
+          <label class="fw-bold text-nowrap m-0" style="font-size:13px;">📅 切换月份</label>
+          <select id="yearSelect" class="form-select form-select-sm" style="width:90px;"
+            onchange="handleYearMonthChange()"></select>
+          <select id="monthSelect" class="form-select form-select-sm" style="width:75px;"
+            onchange="handleYearMonthChange()"></select>
+          <input type="hidden" id="monthPicker">
         </div>
 
-        <div class="content-row">
-            <div class="excel-table-wrapper">
-                <table class="matrix-table" id="matrixTable">
-                    <colgroup id="matrixCols"></colgroup>
-                    <thead>
-                        <tr id="theadRow"></tr>
-                    </thead>
-                    <tbody id="tbodyRows"></tbody>
-                </table>
-            </div>
-
-            <div class="announcement-panel" id="announcementPanel">
-                <div class="announcement-header">
-                    <span class="announcement-title">📢 公告栏</span>
-                </div>
-                <!-- 🎭 活动预告：自动生成，不用手动维护 -->
-                <div class="pv-section-title">
-                    <span id="eventPreviewTitle">🎭 活动预告</span>
-                    <span class="sub">大讲堂 · 大礼堂 · 伯才堂</span>
-                </div>
-                <div id="eventPreviewBody"><div class="pv-empty">载入中...</div></div>
-            </div>
+        <div class="month-picker-card ms-auto" id="updateTimeCard">
+          <span class="fw-bold text-nowrap" style="font-size:13px;">🕒 更新时间</span>
+          <span class="text-nowrap" id="updateTimeText" style="font-size:13px; color: var(--muted);">--</span>
         </div>
+      </div>
+
+      <!-- 图例条：行政单位 / 特殊状态 / 假期（当月），哪一组没有内容就藏起那一组；三组都没有就整条藏起 -->
+      <div class="legend-chips legend-bar mb-2 d-none" id="legendBar">
+        <div class="legend-group d-none" id="unitLegendRow">
+          <span class="legend-label">🏢 行政单位</span>
+          <span class="legend-items" id="unitLegendChips"></span>
+        </div>
+        <div class="legend-group d-none" id="specialStatusLegendRow">
+          <span class="legend-label">🚧 特殊状态</span>
+          <span class="legend-items" id="specialStatusLegendChips"></span>
+        </div>
+        <!-- 🏖️ 当前浏览月份的假期日期（来自《场地编号》表的假期设定），这个月没有假期就藏起 -->
+        <div class="legend-group d-none" id="holidayLegendRow">
+          <span class="legend-label">🏖️ 假期</span>
+          <span class="legend-items" id="holidayLegendChips"></span>
+        </div>
+      </div>
     </div>
 
-    <div class="modal fade" id="bookingDetailModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content"
-                style="border: none; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.15);">
-                <div class="modal-header bg-primary text-white"
-                    style="border-top-left-radius: 14px; border-top-right-radius: 14px;">
-                    <h5 class="modal-title fw-bold">📌 场地借用详细明细</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
-                        aria-label="Close"></button>
-                </div>
-                <div class="modal-body p-4" id="modalMainBody"></div>
-                <div class="modal-footer bg-light"
-                    style="border-bottom-left-radius: 14px; border-bottom-right-radius: 14px;">
-                    <button type="button" class="btn btn-secondary px-4 btn-sm rounded-pill"
-                        data-bs-dismiss="modal">安全关闭</button>
-                </div>
-            </div>
+    <div class="content-row">
+      <div class="excel-table-wrapper">
+        <table class="matrix-table" id="matrixTable">
+          <colgroup id="matrixCols"></colgroup>
+          <thead>
+            <tr id="theadRow"></tr>
+          </thead>
+          <tbody id="tbodyRows"></tbody>
+        </table>
+      </div>
+
+      <div class="announcement-panel" id="announcementPanel">
+        <div class="announcement-header">
+          <span class="announcement-title">📢 公告栏</span>
         </div>
+        <!-- 🎭 活动预告：自动生成，不用手动维护 -->
+        <div class="pv-section-title">
+          <span id="eventPreviewTitle">🎭 活动预告</span>
+          <span class="sub">大讲堂 · 大礼堂 · 伯才堂</span>
+        </div>
+        <div id="eventPreviewBody"><div class="pv-empty">载入中...</div></div>
+      </div>
     </div>
+  </div>
 
-    <div class="loading-overlay" id="loadingOverlay">
-        <div class="loading-box">
-            <div class="spinner-border text-primary mb-2"></div>
-            <div class="fw-bold text-secondary small">正在构建场地借用矩阵总表...</div>
+  <div class="modal fade" id="bookingDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content"
+        style="border: none; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.15);">
+        <div class="modal-header bg-primary text-white"
+          style="border-top-left-radius: 14px; border-top-right-radius: 14px;">
+          <h5 class="modal-title fw-bold">📌 场地借用详细明细</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+            aria-label="Close"></button>
         </div>
+        <div class="modal-body p-4" id="modalMainBody"></div>
+        <div class="modal-footer bg-light"
+          style="border-bottom-left-radius: 14px; border-bottom-right-radius: 14px;">
+          <button type="button" class="btn btn-secondary px-4 btn-sm rounded-pill"
+            data-bs-dismiss="modal">安全关闭</button>
+        </div>
+      </div>
     </div>
+  </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        let bookingRecords = [];
-        let staticVenues = [];
-        let unitColorList = []; // 🎨 [{unit, color}]，来自《场地编号》"单位"列的手动格子底色，严格保持表格原本的上下顺序
-        let unitColorMap = new Map(); // 上面数组的查找版（unit -> color），矩阵格子染色时用
-        let recordIndex = new Map(); // ⚡ 性能优化：日期+场地 -> 记录数组的索引，避免矩阵每一格都重新扫描全部记录
-        let specialStatusColorList = []; // 🚧 [{name, color}]，来自《特殊状态》表 A 列的手动列出+上色，图例用
-        let specialStatusList = []; // 🚧 当月的特殊状态标记 [{venueCode, venueName, status, color, date}]
-        let specialStatusIndex = new Map(); // 🚧 日期+场地 -> 特殊状态数组的索引，跟 recordIndex 是同一个思路
-        let holidaySettings = []; // 🏖️ [{month, start, end}]，来自《场地编号》表的假期设定（每年通用，不分年份）
-        const weekdaysMap = ['日', '一', '二', '三', '四', '五', '六'];
-        const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i; // 防呆：只接受标准 6 位色码，其他一律当作没设色处理
-        const TOTAL_LOADS = 5; // 页面初始要并行等待的 5 个异步请求：场地列表 / 单位颜色映射 / 特殊状态类型 / 假期设定 / 当月记录(含特殊状态标记)
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loading-box">
+      <div class="spinner-border text-primary mb-2"></div>
+      <div class="fw-bold text-secondary small">正在构建场地借用矩阵总表...</div>
+    </div>
+  </div>
 
-        // 🛡️ XSS 防呆：把用户输入的文字转成安全的 HTML 实体，再塞进 innerHTML
-        function escapeHtml(str) {
-            if (str === null || str === undefined) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#039;');
-        }
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    let bookingRecords = [];
+    let staticVenues = [];
+    let unitColorList = []; // 🎨 [{unit, color}]，来自《场地编号》"单位"列的手动格子底色，严格保持表格原本的上下顺序
+    let unitColorMap = new Map(); // 上面数组的查找版（unit -> color），矩阵格子染色时用
+    let recordIndex = new Map(); // ⚡ 性能优化：日期+场地 -> 记录数组的索引，避免矩阵每一格都重新扫描全部记录
+    let specialStatusColorList = []; // 🚧 [{name, color}]，来自《特殊状态》表 A 列的手动列出+上色，图例用
+    let specialStatusList = []; // 🚧 当月的特殊状态标记 [{venueCode, venueName, status, color, date}]
+    let specialStatusIndex = new Map(); // 🚧 日期+场地 -> 特殊状态数组的索引，跟 recordIndex 是同一个思路
+    let holidaySettings = []; // 🏖️ [{month, start, end}]，来自《场地编号》表的假期设定（每年通用，不分年份）
+    const weekdaysMap = ['日', '一', '二', '三', '四', '五', '六'];
+    const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i; // 防呆：只接受标准 6 位色码，其他一律当作没设色处理
+    const TOTAL_LOADS = 5; // 页面初始要并行等待的 5 个异步请求：场地列表 / 单位颜色映射 / 特殊状态类型 / 假期设定 / 当月记录(含特殊状态标记)
 
-        document.addEventListener('DOMContentLoaded', function () {
-            const today = new Date();
-            // 🈶 原生 <input type="month"> 的显示文字（"September 2026"）是跟着浏览器/系统语言走的，
-            // 网页自己设 lang 属性改不了，所以改用两个中文的年/月下拉选单自己拼出 monthPicker 的值
-            populateYearMonthSelectors(today.getFullYear(), today.getMonth() + 1);
-            document.getElementById('monthPicker').value = today.getFullYear() + '-' + String(today.getMonth() +
-                1).padStart(2, '0');
+    // 🛡️ XSS 防呆：把用户输入的文字转成安全的 HTML 实体，再塞进 innerHTML
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
 
-            let loadCounter = 0;
-            google.script.run.withSuccessHandler(function (venues) {
-                staticVenues = venues || [];
-                checkAndRender(++loadCounter);
-            }).withFailureHandler(function (err) {
-                // ⚠️ 以前这里没有失败处理：场地列表一读不到，计数器永远凑不满，
-                // 整页会一直卡在"载入中"的遮罩
-                staticVenues = [];
-                initLoadError = '场地列表载入失败：' + (err && err.message ? err.message : err);
-                checkAndRender(++loadCounter);
-            }).getVenuesFromSheet();
+    document.addEventListener('DOMContentLoaded', function () {
+      const today = new Date();
+      // 🈶 原生 <input type="month"> 的显示文字（"September 2026"）是跟着浏览器/系统语言走的，
+      // 网页自己设 lang 属性改不了，所以改用两个中文的年/月下拉选单自己拼出 monthPicker 的值
+      populateYearMonthSelectors(today.getFullYear(), today.getMonth() + 1);
+      document.getElementById('monthPicker').value = today.getFullYear() + '-' + String(today.getMonth() +
+        1).padStart(2, '0');
 
-            // 🎨 拉取《场地编号》"单位"列的手动格子底色（已按表格原始顺序排好、且已排除学会团体），
-            // 等下把矩阵里对应单位的格子染成同样的颜色
-            google.script.run.withSuccessHandler(function (colorList) {
-                unitColorList = colorList || [];
-                unitColorMap = new Map(unitColorList.map(item => [item.unit, item.color]));
-                renderUnitLegend();
-                checkAndRender(++loadCounter);
-            }).withFailureHandler(function () {
-                unitColorList = [];
-                unitColorMap = new Map();
-                checkAndRender(++loadCounter);
-            }).getUnitColorMap();
+      let loadCounter = 0;
+      google.script.run.withSuccessHandler(function (venues) {
+        staticVenues = venues || [];
+        checkAndRender(++loadCounter);
+      }).withFailureHandler(function (err) {
+        // ⚠️ 以前这里没有失败处理：场地列表一读不到，计数器永远凑不满，
+        // 整页会一直卡在"载入中"的遮罩
+        staticVenues = [];
+        initLoadError = '场地列表载入失败：' + (err && err.message ? err.message : err);
+        checkAndRender(++loadCounter);
+      }).getVenuesFromSheet();
 
-            // 🚧 拉取《特殊状态》表 A 列的"状态类型定义"（手动列出+上色），做图例跟矩阵染色用
-            google.script.run.withSuccessHandler(function (list) {
-                specialStatusColorList = list || [];
-                renderSpecialStatusLegend();
-                checkAndRender(++loadCounter);
-            }).withFailureHandler(function () {
-                specialStatusColorList = [];
-                checkAndRender(++loadCounter);
-            }).getSpecialStatusesFromSheet();
+      // 🎨 拉取《场地编号》"单位"列的手动格子底色（已按表格原始顺序排好、且已排除学会团体），
+      // 等下把矩阵里对应单位的格子染成同样的颜色
+      google.script.run.withSuccessHandler(function (colorList) {
+        unitColorList = colorList || [];
+        unitColorMap = new Map(unitColorList.map(item => [item.unit, item.color]));
+        renderUnitLegend();
+        checkAndRender(++loadCounter);
+      }).withFailureHandler(function () {
+        unitColorList = [];
+        unitColorMap = new Map();
+        checkAndRender(++loadCounter);
+      }).getUnitColorMap();
 
-            // 🏖️ 拉取《场地编号》表的假期设定（每年通用），矩阵里落在假期的日期整列填黄色。
-            // 只在打开页面时拉一次，之后切换月份直接用这份清单重新算，不用每次再问后端
-            google.script.run.withSuccessHandler(function (list) {
-                holidaySettings = list || [];
-                checkAndRender(++loadCounter);
-            }).withFailureHandler(function () {
-                holidaySettings = [];
-                checkAndRender(++loadCounter);
-            }).getHolidaySettings();
+      // 🚧 拉取《特殊状态》表 A 列的"状态类型定义"（手动列出+上色），做图例跟矩阵染色用
+      google.script.run.withSuccessHandler(function (list) {
+        specialStatusColorList = list || [];
+        renderSpecialStatusLegend();
+        checkAndRender(++loadCounter);
+      }).withFailureHandler(function () {
+        specialStatusColorList = [];
+        checkAndRender(++loadCounter);
+      }).getSpecialStatusesFromSheet();
 
-            // ⚡ 性能优化：总表一次只看一个月，改成只拉当前所选月份的数据，
-            // 不再是每次打开都把系统里所有历史月份的记录一次性全部读出来
-            loadRecordsForSelectedMonth(() => checkAndRender(++loadCounter));
+      // 🏖️ 拉取《场地编号》表的假期设定（每年通用），矩阵里落在假期的日期整列填黄色。
+      // 只在打开页面时拉一次，之后切换月份直接用这份清单重新算，不用每次再问后端
+      google.script.run.withSuccessHandler(function (list) {
+        holidaySettings = list || [];
+        checkAndRender(++loadCounter);
+      }).withFailureHandler(function () {
+        holidaySettings = [];
+        checkAndRender(++loadCounter);
+      }).getHolidaySettings();
 
-            // 🔄 借用记录也每 5 分钟自动更新一次（以前只更新公告，开着不关的总表看不到新的借用，
-            // 过了午夜"今天"那一列也不会移动）
-            setInterval(refreshMatrixSilently, 5 * 60 * 1000);
+      // ⚡ 性能优化：总表一次只看一个月，改成只拉当前所选月份的数据，
+      // 不再是每次打开都把系统里所有历史月份的记录一次性全部读出来
+      loadRecordsForSelectedMonth(() => checkAndRender(++loadCounter));
+
+      // 🔄 借用记录也每 5 分钟自动更新一次（以前只更新公告，开着不关的总表看不到新的借用，
+      // 过了午夜"今天"那一列也不会移动）
+      setInterval(refreshMatrixSilently, 5 * 60 * 1000);
+    });
+
+    let initLoadError = '';
+    let initialRenderDone = false;
+
+    // 背景刷新：不显示全屏遮罩；正在切换月份时跳过这一次
+    function refreshMatrixSilently() {
+      if (!initialRenderDone) return;
+      if (document.getElementById('loadingOverlay').style.display === 'block') return;
+      loadRecordsForSelectedMonth(renderMatrix);
+    }
+
+    // 🎭 活动预告只看这三个礼堂。场地编号或名称"包含"其中一个名字就算（跟 Code.gs 的
+    // TV_BOARD_VENUE_NAMES、Admin.html 的 MAJOR_HALL_NAMES 是同一份名单，改一边要改另外两边）
+    const PREVIEW_HALL_NAMES = ['大讲堂', '大礼堂', '伯才堂'];
+    let previewScrolledMonth = ''; // 每个月只自动卷到"今天"一次，之后的 5 分钟刷新不打扰正在看的人
+
+    // 把记录里的场地字段解析成 {code, label, order}；不是三个礼堂之一就回传 null。
+    // code = 矩阵用的场地编号（点开明细要用）；label = 显示用的文字（包含礼堂名字的那个：编号或名称）
+    function resolvePreviewHall(rawVenue, rawName) {
+      const raw = String(rawVenue || '').trim();
+      const venue = staticVenues.find(v => raw === v.code || raw === v.name ||
+        raw === (v.code + ' ' + (v.name || '')));
+      const code = venue ? venue.code : raw;
+      const candidates = venue ? [venue.code, venue.name] : [raw, rawName];
+      for (let i = 0; i < PREVIEW_HALL_NAMES.length; i++) {
+        const hall = PREVIEW_HALL_NAMES[i];
+        const hit = candidates.find(s => s && String(s).indexOf(hall) > -1);
+        if (hit) return {
+          code: code,
+          label: String(hit).trim(),
+          order: i
+        };
+      }
+      return null;
+    }
+
+    function renderEventPreview() {
+      const selectedMonth = document.getElementById('monthPicker').value;
+      const bodyEl = document.getElementById('eventPreviewBody');
+      if (!selectedMonth) return;
+      const [year, month] = selectedMonth.split('-');
+      const monthNum = parseInt(month, 10);
+      document.getElementById('eventPreviewTitle').textContent = '🎭 ' + monthNum + '月活动预告';
+
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const holidayDays = getHolidayDaysForMonth(monthNum, daysInMonth);
+
+      // 同一类活动（同礼堂 + 同活动名称 + 同单位；特殊状态 = 同礼堂 + 同状态）合并成一项，
+      // 日期写成范围（01/01/2027-16/01/2027），不再每天重复列一次
+      const groups = new Map();
+      const addToGroup = (key, base, date, time) => {
+        if (!groups.has(key)) groups.set(key, Object.assign(base, {
+          dates: new Set(),
+          times: new Set()
+        }));
+        const g = groups.get(key);
+        g.dates.add(date);
+        if (time) g.times.add(time);
+      };
+      bookingRecords.forEach(r => {
+        const date = r.使用日期 || '';
+        if (date.slice(0, 7) !== selectedMonth) return;
+        const hall = resolvePreviewHall(r.场地);
+        if (!hall) return;
+        const unit = String(r.单位 || '').trim();
+        const activity = String(r.活动 || '').trim();
+        const time = r['时间(开始)'] && r['时间(结束)'] ? `${r['时间(开始)']}–${r['时间(结束)']}` : String(r.时间 || '');
+        addToGroup(['E', hall.code, activity, unit].join('\u0001'), {
+          kind: 'event',
+          hall: hall,
+          activity: activity,
+          unit: unit
+        }, date, time);
+      });
+      specialStatusList.forEach(s => {
+        if (!s.date || s.date.slice(0, 7) !== selectedMonth) return;
+        const hall = resolvePreviewHall(s.venueCode, s.venueName);
+        if (!hall) return;
+        addToGroup(['S', hall.code, s.status].join('\u0001'), {
+          kind: 'status',
+          hall: hall,
+          status: s.status,
+          color: s.color
+        }, s.date, '');
+      });
+
+      if (groups.size === 0) {
+        bodyEl.innerHTML = '<div class="pv-empty">这个月三个礼堂暂时没有活动</div>';
+        return;
+      }
+
+      const fmtDate = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+      const dayOf = iso => parseInt(iso.slice(8, 10), 10);
+      // 日期清单 → 连续的段落 → "01/10/2026-05/10/2026、12/10/2026"；段落太多（例如每周一次）就写首尾 + 共几天
+      const formatDateRanges = dates => {
+        const runs = [];
+        dates.forEach(d => {
+          const last = runs[runs.length - 1];
+          if (last && dayOf(d) === dayOf(last.end) + 1) last.end = d;
+          else runs.push({ start: d, end: d });
         });
+        const fmtRun = run => run.start === run.end ? fmtDate(run.start) : `${fmtDate(run.start)}-${fmtDate(run.end)}`;
+        if (runs.length > 3) return `${fmtDate(dates[0])}-${fmtDate(dates[dates.length - 1])}（共 ${dates.length} 天）`;
+        return runs.map(fmtRun).join('、');
+      };
 
-        let initLoadError = '';
-        let initialRenderDone = false;
-
-        // 背景刷新：不显示全屏遮罩；正在切换月份时跳过这一次
-        function refreshMatrixSilently() {
-            if (!initialRenderDone) return;
-            if (document.getElementById('loadingOverlay').style.display === 'block') return;
-            loadRecordsForSelectedMonth(renderMatrix);
-        }
-
-        // 🎭 活动预告只看这三个礼堂。场地编号或名称"包含"其中一个名字就算（跟 Code.gs 的
-        // TV_BOARD_VENUE_NAMES、Admin.html 的 MAJOR_HALL_NAMES 是同一份名单，改一边要改另外两边）
-        const PREVIEW_HALL_NAMES = ['大讲堂', '大礼堂', '伯才堂'];
-        let previewScrolledMonth = ''; // 每个月只自动卷到"今天"一次，之后的 5 分钟刷新不打扰正在看的人
-
-        // 把记录里的场地字段解析成 {code, label, order}；不是三个礼堂之一就回传 null。
-        // code = 矩阵用的场地编号（点开明细要用）；label = 显示用的文字（包含礼堂名字的那个：编号或名称）
-        function resolvePreviewHall(rawVenue, rawName) {
-            const raw = String(rawVenue || '').trim();
-            const venue = staticVenues.find(v => raw === v.code || raw === v.name ||
-                raw === (v.code + ' ' + (v.name || '')));
-            const code = venue ? venue.code : raw;
-            const candidates = venue ? [venue.code, venue.name] : [raw, rawName];
-            for (let i = 0; i < PREVIEW_HALL_NAMES.length; i++) {
-                const hall = PREVIEW_HALL_NAMES[i];
-                const hit = candidates.find(s => s && String(s).indexOf(hall) > -1);
-                if (hit) return {
-                    code: code,
-                    label: String(hit).trim(),
-                    order: i
-                };
-            }
-            return null;
-        }
-
-        function renderEventPreview() {
-            const selectedMonth = document.getElementById('monthPicker').value;
-            const bodyEl = document.getElementById('eventPreviewBody');
-            if (!selectedMonth) return;
-            const [year, month] = selectedMonth.split('-');
-            const monthNum = parseInt(month, 10);
-            document.getElementById('eventPreviewTitle').textContent = '🎭 ' + monthNum + '月活动预告';
-
-            const now = new Date();
-            const pad = n => String(n).padStart(2, '0');
-            const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-            const daysInMonth = new Date(year, month, 0).getDate();
-            const holidayDays = getHolidayDaysForMonth(monthNum, daysInMonth);
-
-            // 同一类活动（同礼堂 + 同活动名称 + 同单位；特殊状态 = 同礼堂 + 同状态）合并成一项，
-            // 日期写成范围（01/01/2027-16/01/2027），不再每天重复列一次
-            const groups = new Map();
-            const addToGroup = (key, base, date, time) => {
-                if (!groups.has(key)) groups.set(key, Object.assign(base, {
-                    dates: new Set(),
-                    times: new Set()
-                }));
-                const g = groups.get(key);
-                g.dates.add(date);
-                if (time) g.times.add(time);
-            };
-            bookingRecords.forEach(r => {
-                const date = r.使用日期 || '';
-                if (date.slice(0, 7) !== selectedMonth) return;
-                const hall = resolvePreviewHall(r.场地);
-                if (!hall) return;
-                const unit = String(r.单位 || '').trim();
-                const activity = String(r.活动 || '').trim();
-                const time = r['时间(开始)'] && r['时间(结束)'] ? `${r['时间(开始)']}–${r['时间(结束)']}` : String(r.时间 || '');
-                addToGroup(['E', hall.code, activity, unit].join('\u0001'), {
-                    kind: 'event',
-                    hall: hall,
-                    activity: activity,
-                    unit: unit
-                }, date, time);
-            });
-            specialStatusList.forEach(s => {
-                if (!s.date || s.date.slice(0, 7) !== selectedMonth) return;
-                const hall = resolvePreviewHall(s.venueCode, s.venueName);
-                if (!hall) return;
-                addToGroup(['S', hall.code, s.status].join('\u0001'), {
-                    kind: 'status',
-                    hall: hall,
-                    status: s.status,
-                    color: s.color
-                }, s.date, '');
-            });
-
-            if (groups.size === 0) {
-                bodyEl.innerHTML = '<div class="pv-empty">这个月三个礼堂暂时没有活动</div>';
-                return;
-            }
-
-            const fmtDate = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-            const dayOf = iso => parseInt(iso.slice(8, 10), 10);
-            // 日期清单 → 连续的段落 → "01/10/2026-05/10/2026、12/10/2026"；段落太多（例如每周一次）就写首尾 + 共几天
-            const formatDateRanges = dates => {
-                const runs = [];
-                dates.forEach(d => {
-                    const last = runs[runs.length - 1];
-                    if (last && dayOf(d) === dayOf(last.end) + 1) last.end = d;
-                    else runs.push({ start: d, end: d });
-                });
-                const fmtRun = run => run.start === run.end ? fmtDate(run.start) : `${fmtDate(run.start)}-${fmtDate(run.end)}`;
-                if (runs.length > 3) return `${fmtDate(dates[0])}-${fmtDate(dates[dates.length - 1])}（共 ${dates.length} 天）`;
-                return runs.map(fmtRun).join('、');
-            };
-
-            // 日期范围相同的项目放在同一个标题下
-            const sections = new Map();
-            groups.forEach(g => {
-                g.dateList = Array.from(g.dates).sort();
-                g.first = g.dateList[0];
-                g.last = g.dateList[g.dateList.length - 1];
-                g.label = formatDateRanges(g.dateList);
-                if (!sections.has(g.label)) sections.set(g.label, {
-                    label: g.label,
-                    first: g.first,
-                    last: g.last,
-                    dateList: g.dateList,
-                    items: []
-                });
-                sections.get(g.label).items.push(g);
-            });
-            const sectionList = Array.from(sections.values())
-                .sort((a, b) => a.first.localeCompare(b.first) || a.last.localeCompare(b.last));
-
-            const firstTimeOf = g => Array.from(g.times).sort()[0] || '';
-            let html = '';
-            if (selectedMonth === todayStr.slice(0, 7) && sectionList.every(sec => sec.last < todayStr)) {
-                html += '<div class="pv-note">本月接下来没有活动了，下面是这个月已经办过的</div>';
-            }
-            sectionList.forEach(sec => {
-                const isPast = sec.last < todayStr;
-                const isOngoing = sec.first <= todayStr && todayStr <= sec.last;
-                const isToday = sec.dateList.indexOf(todayStr) > -1;
-                // 点开明细要一个具体日期：今天有就用今天，否则用接下来的第一天，再不然用第一天
-                const clickDate = isToday ? todayStr : (sec.dateList.find(d => d >= todayStr) || sec.first);
-                let dayHtml = `<div class="pv-date">${escapeHtml(sec.label)}`;
-                if (sec.dateList.length === 1) {
-                    dayHtml += `（${weekdaysMap[new Date(year, monthNum - 1, dayOf(sec.first)).getDay()]}）`;
-                }
-                if (isToday) dayHtml += '<span class="pv-tag today">今天</span>';
-                else if (isOngoing) dayHtml += '<span class="pv-tag today">进行中</span>';
-                if (sec.dateList.every(d => holidayDays.has(dayOf(d)))) dayHtml += '<span class="pv-tag holiday">假期</span>';
-                dayHtml += '</div>';
-
-                const statuses = sec.items.filter(g => g.kind === 'status').sort((a, b) => a.hall.order - b.hall.order);
-                const events = sec.items.filter(g => g.kind === 'event')
-                    .sort((a, b) => firstTimeOf(a).localeCompare(firstTimeOf(b)) || a.hall.order - b.hall.order);
-                statuses.forEach(g => {
-                    const c = HEX_COLOR_RE.test(g.color) ? g.color : '#f59e0b';
-                    dayHtml += `<div class="pv-item pv-status" style="border-left-color:${c}" data-venue="${escapeHtml(g.hall.code)}" data-date="${clickDate}">🚧 ${escapeHtml(g.hall.label)} · ${escapeHtml(g.status)}</div>`;
-                });
-                events.forEach(g => {
-                    const c = unitColorMap.get(g.unit);
-                    const border = (c && HEX_COLOR_RE.test(c)) ? ` style="border-left-color:${c}"` : '';
-                    const time = Array.from(g.times).sort().join('、');
-                    dayHtml += `<div class="pv-item"${border} data-venue="${escapeHtml(g.hall.code)}" data-date="${clickDate}">` +
-                        `<div class="pv-line1"><span class="pv-hall">${escapeHtml(g.hall.label)}</span><span class="pv-time">${escapeHtml(time)}</span></div>` +
-                        `<div class="pv-event">${escapeHtml(g.activity) || '（未填活动名称）'}</div>` +
-                        (g.unit ? `<div class="pv-unit">${escapeHtml(g.unit)}</div>` : '') +
-                        '</div>';
-                });
-                html += `<div class="pv-day${isPast ? ' past' : ''}${isOngoing ? ' today' : ''}" data-date="${clickDate}">${dayHtml}</div>`;
-            });
-            bodyEl.innerHTML = html;
-
-            // 看本月：第一次显示时把公告栏卷到"今天或之后的第一天"，前面过去的活动往上卷就看得到
-            if (previewScrolledMonth !== selectedMonth) {
-                previewScrolledMonth = selectedMonth;
-                const panel = document.getElementById('announcementPanel');
-                const firstUpcoming = selectedMonth === todayStr.slice(0, 7) ?
-                    bodyEl.querySelector('.pv-day:not(.past)') : null;
-                const hasPast = !!bodyEl.querySelector('.pv-day.past');
-                const headerH = panel.querySelector('.announcement-header').offsetHeight;
-                panel.scrollTop = (firstUpcoming && hasPast) ? Math.max(0, firstUpcoming.offsetTop - headerH - 8) : 0;
-            }
-        }
-
-        // 点预告里的活动 → 跟点矩阵格子一样，打开那个场地当天的明细
-        document.getElementById('eventPreviewBody').addEventListener('click', function (e) {
-            const item = e.target.closest('.pv-item');
-            if (!item || !item.dataset.venue) return;
-            showBookingModal(item.dataset.venue, item.dataset.date);
+      // 日期范围相同的项目放在同一个标题下
+      const sections = new Map();
+      groups.forEach(g => {
+        g.dateList = Array.from(g.dates).sort();
+        g.first = g.dateList[0];
+        g.last = g.dateList[g.dateList.length - 1];
+        g.label = formatDateRanges(g.dateList);
+        if (!sections.has(g.label)) sections.set(g.label, {
+          label: g.label,
+          first: g.first,
+          last: g.last,
+          dateList: g.dateList,
+          items: []
         });
+        sections.get(g.label).items.push(g);
+      });
+      const sectionList = Array.from(sections.values())
+        .sort((a, b) => a.first.localeCompare(b.first) || a.last.localeCompare(b.last));
 
-        function checkAndRender(counter) {
-            if (counter === TOTAL_LOADS) {
-                initialRenderDone = true;
-                document.getElementById('loadingOverlay').style.display = 'none';
-                fitMatrixHeight();
-                if (initLoadError) {
-                    renderEventPreview();
-                    document.getElementById('tbodyRows').innerHTML =
-                        '<tr><td class="text-danger fw-bold py-4" style="white-space:normal;">⚠️ ' +
-                        escapeHtml(initLoadError) + '<br>请稍后重新整理网页再试一次。</td></tr>';
-                    return;
-                }
-                renderMatrix();
-            }
+      const firstTimeOf = g => Array.from(g.times).sort()[0] || '';
+      let html = '';
+      if (selectedMonth === todayStr.slice(0, 7) && sectionList.every(sec => sec.last < todayStr)) {
+        html += '<div class="pv-note">本月接下来没有活动了，下面是这个月已经办过的</div>';
+      }
+      sectionList.forEach(sec => {
+        const isPast = sec.last < todayStr;
+        const isOngoing = sec.first <= todayStr && todayStr <= sec.last;
+        const isToday = sec.dateList.indexOf(todayStr) > -1;
+        // 点开明细要一个具体日期：今天有就用今天，否则用接下来的第一天，再不然用第一天
+        const clickDate = isToday ? todayStr : (sec.dateList.find(d => d >= todayStr) || sec.first);
+        let dayHtml = `<div class="pv-date">${escapeHtml(sec.label)}`;
+        if (sec.dateList.length === 1) {
+          dayHtml += `（${weekdaysMap[new Date(year, monthNum - 1, dayOf(sec.first)).getDay()]}）`;
         }
+        if (isToday) dayHtml += '<span class="pv-tag today">今天</span>';
+        else if (isOngoing) dayHtml += '<span class="pv-tag today">进行中</span>';
+        if (sec.dateList.every(d => holidayDays.has(dayOf(d)))) dayHtml += '<span class="pv-tag holiday">假期</span>';
+        dayHtml += '</div>';
 
-        // 🎨 在工具条下方生成"🏢 行政单位："图例：严格按 unitColorList（后端已按《场地编号》表格
-        // 原始顺序整理好、且已排除学会团体）的顺序显示，只列出真的有设色的单位
-        function renderUnitLegend() {
-            const row = document.getElementById('unitLegendRow');
-            const container = document.getElementById('unitLegendChips');
-            const items = unitColorList.filter(item => HEX_COLOR_RE.test(item.color));
-            if (items.length === 0) {
-                row.classList.add('d-none');
-                container.innerHTML = '';
-                updateLegendBar();
-                return;
-            }
-            container.innerHTML = items.map(item =>
-                `<span class="legend-chip"><span class="legend-swatch" style="background:${item.color}"></span>${escapeHtml(item.unit)}</span>`
-            ).join('');
-            row.classList.remove('d-none');
-            updateLegendBar();
-        }
-
-        // 🚧 在单位图例下方生成"🚧 特殊状态："图例：来自《特殊状态》表 A 列，只列出真的有上色的状态类型
-        function renderSpecialStatusLegend() {
-            const row = document.getElementById('specialStatusLegendRow');
-            const container = document.getElementById('specialStatusLegendChips');
-            const items = specialStatusColorList.filter(item => HEX_COLOR_RE.test(item.color));
-            if (items.length === 0) {
-                row.classList.add('d-none');
-                container.innerHTML = '';
-                updateLegendBar();
-                return;
-            }
-            container.innerHTML = items.map(item =>
-                `<span class="legend-chip"><span class="legend-swatch" style="background:${item.color}"></span>${escapeHtml(item.name)}</span>`
-            ).join('');
-            row.classList.remove('d-none');
-            updateLegendBar();
-        }
-
-        // 图例条：三组都藏起时整条藏起；高度变了要重新算矩阵高度
-        function updateLegendBar() {
-            const bar = document.getElementById('legendBar');
-            const any = ['unitLegendRow', 'specialStatusLegendRow', 'holidayLegendRow']
-                .some(id => !document.getElementById(id).classList.contains('d-none'));
-            bar.classList.toggle('d-none', !any);
-            fitMatrixHeight();
-        }
-
-        // 矩阵和公告栏的高度 = 屏幕高度 − 上面标题列和图例条的高度（图例换行时会变高，所以用量的）
-        function fitMatrixHeight() {
-            const top = document.getElementById('topArea');
-            if (!top) return;
-            const h = Math.ceil(top.getBoundingClientRect().bottom + window.scrollY);
-            document.documentElement.style.setProperty('--top-h', h + 'px');
-        }
-        window.addEventListener('resize', fitMatrixHeight);
-
-        // 🏖️ 算出某个月（monthNum 1~12）里哪几天是假期，回传 Set<日>；超过当月天数的日子会被截掉
-        // （例如假期设定写 02 | 25 | 31，二月只会算到 28/29 号）
-        function getHolidayDaysForMonth(monthNum, daysInMonth) {
-            const days = new Set();
-            holidaySettings.forEach(h => {
-                if (Number(h.month) !== monthNum) return;
-                const from = Math.max(1, Number(h.start));
-                const to = Math.min(daysInMonth, Number(h.end));
-                for (let d = from; d <= to; d++) days.add(d);
-            });
-            return days;
-        }
-
-        // 🏖️ "🏖️ 假期："图例：把当月的假期日子合并成连续区段显示（例如 05/10-14/10），没有假期就整行隐藏
-        function renderHolidayLegend(monthNum, holidayDays) {
-            const row = document.getElementById('holidayLegendRow');
-            const container = document.getElementById('holidayLegendChips');
-            const sorted = Array.from(holidayDays).sort((a, b) => a - b);
-            if (sorted.length === 0) {
-                row.classList.add('d-none');
-                container.innerHTML = '';
-                updateLegendBar();
-                return;
-            }
-            const pad = n => String(n).padStart(2, '0');
-            const ranges = [];
-            sorted.forEach(d => {
-                const last = ranges[ranges.length - 1];
-                if (last && d === last[1] + 1) last[1] = d;
-                else ranges.push([d, d]);
-            });
-            container.innerHTML = ranges.map(([a, b]) => {
-                const label = a === b ? `${pad(a)}/${pad(monthNum)}` :
-                    `${pad(a)}/${pad(monthNum)}-${pad(b)}/${pad(monthNum)}`;
-                return `<span class="legend-chip"><span class="legend-swatch" style="background:var(--holiday-tint); border:1px solid #eab308;"></span>${label}</span>`;
-            }).join('');
-            row.classList.remove('d-none');
-            updateLegendBar();
-        }
-
-        // 🈶 生成中文的"年"/"月"下拉选单选项，年份给前后各 3 年的范围
-        function populateYearMonthSelectors(selectedYear, selectedMonthNum) {
-            const yearSelect = document.getElementById('yearSelect');
-            const monthSelect = document.getElementById('monthSelect');
-            const currentYear = new Date().getFullYear();
-
-            yearSelect.innerHTML = '';
-            for (let y = currentYear - 3; y <= currentYear + 3; y++) {
-                const opt = document.createElement('option');
-                opt.value = String(y);
-                opt.textContent = y + '年';
-                if (y === selectedYear) opt.selected = true;
-                yearSelect.appendChild(opt);
-            }
-
-            monthSelect.innerHTML = '';
-            for (let m = 1; m <= 12; m++) {
-                const opt = document.createElement('option');
-                opt.value = String(m).padStart(2, '0');
-                opt.textContent = m + '月';
-                if (m === selectedMonthNum) opt.selected = true;
-                monthSelect.appendChild(opt);
-            }
-        }
-
-        // 年/月下拉选单一改动，拼回 "yyyy-MM" 存进隐藏栏位 #monthPicker（其余逻辑都读这个值，不用改）
-        function handleYearMonthChange() {
-            const year = document.getElementById('yearSelect').value;
-            const month = document.getElementById('monthSelect').value;
-            document.getElementById('monthPicker').value = `${year}-${month}`;
-            onMonthChange();
-        }
-
-        // 🕒 每次成功从后端拉到当月数据，就更新一次"更新时间"显示，方便使用者判断眼前的表格是不是最新的
-        function updateRefreshTimeDisplay() {
-            const now = new Date();
-            const pad = n => String(n).padStart(2, '0');
-            const text =
-                `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-            document.getElementById('updateTimeText').innerText = text;
-        }
-
-        // 🚧 同时拉「当月借用记录」和「当月特殊状态标记」这两笔独立的数据，两个都回来了才算完成，
-        // 避免矩阵渲染的时候特殊状态数据还没到，格子先漏画一次颜色
-        let monthRequestSeq = 0;
-        function loadRecordsForSelectedMonth(callback) {
-            const selectedMonth = document.getElementById('monthPicker').value;
-            // 🛡️ 每次请求编号：如果在回应回来之前又切换了月份，旧月份的回应直接丢弃，
-            // 不会盖掉新月份的资料（以前可能出现"选了 10 月却显示 9 月的格子"）
-            const mySeq = ++monthRequestSeq;
-            let pending = 2;
-            let nextRecords = [];
-            let nextStatuses = [];
-            const finishOne = function () {
-                pending--;
-                if (pending === 0) {
-                    if (mySeq !== monthRequestSeq) return;
-                    bookingRecords = nextRecords;
-                    specialStatusList = nextStatuses;
-                    updateRefreshTimeDisplay();
-                    if (callback) callback();
-                }
-            };
-
-            google.script.run
-                .withSuccessHandler(function (records) {
-                    nextRecords = records || [];
-                    finishOne();
-                })
-                .withFailureHandler(function (err) {
-                    // 背景自动刷新失败时不跳警告，保留原本画面，下次再试
-                    if (initialRenderDone && document.getElementById('loadingOverlay').style.display !== 'block') {
-                        pending = -1;
-                        return;
-                    }
-                    alert('读取记录失败: ' + (err && err.message ? err.message : err));
-                    nextRecords = [];
-                    finishOne();
-                })
-                .readRecordsForMonth(selectedMonth);
-
-            google.script.run
-                .withSuccessHandler(function (list) {
-                    nextStatuses = list || [];
-                    finishOne();
-                })
-                .withFailureHandler(function () {
-                    nextStatuses = [];
-                    finishOne();
-                })
-                .readSpecialStatusForMonth(selectedMonth);
-        }
-
-        function onMonthChange() {
-            document.getElementById('loadingOverlay').style.display = 'block';
-            loadRecordsForSelectedMonth(function () {
-                renderMatrix();
-                document.getElementById('loadingOverlay').style.display = 'none';
-            });
-        }
-
-        // ⚡ 把记录按「日期|场地编号」建成索引，矩阵渲染时改成 O(1) 查表，
-        // 不用再对每一格都把全部记录扫一遍
-        function buildRecordIndex() {
-            const index = new Map();
-            bookingRecords.forEach(r => {
-                const recDate = r.使用日期 || '';
-                const rawVenue = (r.场地 || '').trim();
-                // 兼容历史数据可能存的是场地名称而非编号
-                const matchedVenue = staticVenues.find(v => rawVenue === v.code || rawVenue === v.name ||
-                    rawVenue === (v.code + ' ' + (v.name || '')));
-                const resolvedCode = matchedVenue ? matchedVenue.code : rawVenue;
-                const key = recDate + '|' + resolvedCode;
-                if (!index.has(key)) index.set(key, []);
-                index.get(key).push(r);
-            });
-            return index;
-        }
-
-        // 🚧 跟 buildRecordIndex() 是同一个思路，把当月的特殊状态标记按「日期|场地编号」建成索引
-        function buildSpecialStatusIndex() {
-            const index = new Map();
-            specialStatusList.forEach(s => {
-                const key = s.date + '|' + s.venueCode;
-                if (!index.has(key)) index.set(key, []);
-                index.get(key).push(s);
-            });
-            return index;
-        }
-
-        // 「编号-名称」取编号（例如 "12-教务处" → "12"）；没有 "-" 就取前 3 个字
-        function unitShortCode(unit) {
-            const u = String(unit || '').trim();
-            if (!u) return '?';
-            const i = u.indexOf('-');
-            return i > 0 ? u.substring(0, i).trim() : u.substring(0, 3);
-        }
-
-        // 深/浅字色：亮度 > 0.6 用深色字，否则白字（跟其他页面同一个门槛）
-        function readableTextOn(hex) {
-            const n = parseInt(hex.slice(1), 16);
-            const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-            return lum > 0.6 ? '#1e293b' : '#ffffff';
-        }
-
-        function renderMatrix() {
-            const selectedMonth = document.getElementById('monthPicker').value;
-            renderEventPreview(); // 🎭 公告栏的活动预告跟矩阵用同一份当月资料，一起更新
-            if (!selectedMonth || staticVenues.length === 0) return;
-
-            recordIndex = buildRecordIndex(); // 每次渲染前重建一次索引（O(记录数)），比每格都扫一遍全部记录快得多
-            specialStatusIndex = buildSpecialStatusIndex(); // 🚧 同上，特殊状态标记也建一份索引
-
-            const [year, month] = selectedMonth.split('-');
-            const daysInMonth = new Date(year, month, 0).getDate();
-            // 🏖️ 这个月哪几天是假期（假期设定每年通用，所以只看月份，不看年份）
-            const holidayDays = getHolidayDaysForMonth(parseInt(month, 10), daysInMonth);
-            renderHolidayLegend(parseInt(month, 10), holidayDays);
-
-            // 🆕 找出"今天"是几号（只有在浏览的月份正好是本月时才会命中），方便在矩阵里高亮整列
-            const today = new Date();
-            const todayDateStr = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' +
-                String(today.getDate()).padStart(2, '0');
-            const isViewingCurrentMonth = (selectedMonth === today.getFullYear() + '-' + String(today.getMonth() + 1)
-                .padStart(2, '0'));
-
-            const thead = document.getElementById('theadRow');
-            const tbody = document.getElementById('tbodyRows');
-            thead.innerHTML = '';
-            tbody.innerHTML = '';
-
-            // 🔧 只画当月的天数（以前固定 31 栏，月底多出来的灰格子占位置）；场地栏固定宽，日期格平分
-            document.getElementById('matrixCols').innerHTML =
-                '<col style="width: var(--sticky-col1-w)">' + '<col>'.repeat(daysInMonth);
-            document.getElementById('matrixTable').style.setProperty('--days', daysInMonth);
-
-            let headHtml = `<th class="sticky-left-1">场地</th>`;
-            for (let d = 1; d <= daysInMonth; d++) {
-                const dateObj = new Date(year, parseInt(month) - 1, d);
-                const dayOfWeek = dateObj.getDay();
-                const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
-                const isToday = isViewingCurrentMonth && d === today.getDate();
-                const isHoliday = holidayDays.has(d);
-                let headClass = 'day-col';
-                if (dayOfWeek === 1 && d > 1) headClass += ' week-start';
-                if (isToday) headClass += ' today-header';
-                else if (isHoliday) headClass += ' holiday-header';
-                else if (isWeekend) headClass += ' weekend-header';
-                const headTitle = isHoliday ? ' title="🏖️ 假期"' : '';
-                headHtml += `<th class="${headClass}"${headTitle}>${d}<br>${weekdaysMap[dayOfWeek]}</th>`;
-            }
-            thead.innerHTML = headHtml;
-
-            staticVenues.forEach(venue => {
-                // 编号 + 名称合成一栏：名称空或跟编号一样就只写编号；完整文字放 title（太长被截掉时鼠标移上去看）
-                const code = String(venue.code || '');
-                const name = String(venue.name || '').trim();
-                const showName = name && name !== code;
-                const fullTitle = showName ? code + ' ' + name : code;
-                let rowHtml = `<td class="sticky-left-1" title="${escapeHtml(fullTitle)}"><span class="v-code">${escapeHtml(code)}</span>` +
-                    (showName ? `<span class="v-name">${escapeHtml(name)}</span>` : '') + '</td>';
-
-                for (let day = 1; day <= daysInMonth; day++) {
-                    const dayStr = String(day).padStart(2, '0');
-                    const currentCheckDate = `${year}-${month}-${dayStr}`;
-
-                    const dateObj = new Date(year, parseInt(month) - 1, day);
-                    const dayOfWeek = dateObj.getDay();
-                    const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
-                    let cellClasses = [];
-                    if (isWeekend) cellClasses.push('weekend-cell');
-                    if (dayOfWeek === 1 && day > 1) cellClasses.push('week-start');
-                    if (currentCheckDate === todayDateStr) cellClasses.push('today-cell');
-                    if (holidayDays.has(day)) cellClasses.push('holiday-cell'); // 🏖️ 假期整列填黄色
-
-                    // ⚡ 改用索引查表（O(1)），不再对每一格都重新过滤一遍全部记录
-                    const matches = recordIndex.get(currentCheckDate + '|' + venue.code) || [];
-                    // 🚧 同一格如果这个场地这天有特殊状态标记，跟一般借用记录分开查、分开叠加显示
-                    const statusMatches = specialStatusIndex.get(currentCheckDate + '|' + venue.code) || [];
-
-                    const styleParts = [];
-                    let badgeHtml = '';
-                    let titleAttr = '';
-
-                    if (matches.length > 0) {
-                        cellClasses.push('clickable-cell');
-                        // 🎨 按这一格里涉及的借用单位，套用《场地编号》表上设置的对应颜色（整格染色）；
-                        // 同一格如果有多个不同单位（同场地同天但时段不重叠的多笔借用），用斜向分段的渐层
-                        // 一次性把每个单位的颜色都展示出来，而不是只显示其中一个
-                        const cellColors = [];
-                        matches.forEach(m => {
-                            const u = String(m.单位 || '').trim();
-                            const c = unitColorMap.get(u);
-                            if (c && HEX_COLOR_RE.test(c) && cellColors.indexOf(c) === -1) cellColors
-                                .push(c);
-                        });
-                        if (cellColors.length === 1) {
-                            styleParts.push(`background-color:${cellColors[0]} !important`);
-                        } else if (cellColors.length > 1) {
-                            const n = cellColors.length;
-                            const stops = cellColors.map((c, i) =>
-                                `${c} ${(i / n * 100).toFixed(2)}%, ${c} ${((i + 1) / n * 100).toFixed(2)}%`
-                            ).join(', ');
-                            styleParts.push(`background-image: linear-gradient(135deg, ${stops}) !important`);
-                        }
-                        // 格子里写什么：只有一个单位 → 单位编号（「编号-名称」的编号，字色按底色深浅）；
-                        // 几个不同单位 → 圆徽章写有几个单位。完整内容点开格子看
-                        const units = [];
-                        matches.forEach(m => {
-                            const u = String(m.单位 || '').trim();
-                            if (units.indexOf(u) === -1) units.push(u);
-                        });
-                        if (units.length === 1) {
-                            const ink = cellColors.length === 1 ? readableTextOn(cellColors[0]) : 'var(--ink)';
-                            badgeHtml = `<span class="unit-code" style="color:${ink}">${escapeHtml(unitShortCode(units[0]))}</span>`;
-                        } else {
-                            badgeHtml = `<span class="check-badge">${units.length}</span>`;
-                        }
-                        if (cellColors.length === 0) styleParts.push('background-color:#dbeafe !important');
-                        if (!titleAttr) titleAttr = ` title="${escapeHtml(units.join('、'))}"`;
-                    }
-
-                    // 🚧 特殊状态覆盖标记：不管这一格有没有一般借用记录，只要场地当天有特殊状态就用彩色
-                    // 内框 + 右上角图示标出来（跟一般借用的背景染色分开叠加，两者可以同时存在、互不影响）
-                    if (statusMatches.length > 0) {
-                        if (cellClasses.indexOf('clickable-cell') === -1) cellClasses.push('clickable-cell');
-                        cellClasses.push('has-special-status');
-                        const firstColor = statusMatches.map(s => s.color).find(c => HEX_COLOR_RE.test(c)) ||
-                            '#f59e0b';
-                        styleParts.push(`box-shadow: inset 0 0 0 3px ${firstColor}`);
-                        if (matches.length === 0) {
-                            // 没有借用记录时，用状态色打一层淡淡的底（要 !important，不然会被周末/今天/假期的底色盖掉）
-                            styleParts.push(`background-color:${firstColor}26 !important`);
-                        }
-                        titleAttr = ` title="🚧 ${escapeHtml(statusMatches.map(s => s.status).join('、'))}"`;
-                        badgeHtml =
-                            '<span class="status-badge" style="position:absolute; top:0; right:1px; font-size:9px; line-height:1;">🚧</span>' +
-                            badgeHtml;
-                    }
-
-                    if (matches.length > 0 || statusMatches.length > 0) {
-                        if (statusMatches.length > 0) styleParts.push(
-                            'position:relative'); // 🚧 图示用绝对定位贴右上角，格子本身要先有个定位基准
-                        const styleAttr = styleParts.length > 0 ? ` style="${styleParts.join('; ')};"` : '';
-                        rowHtml +=
-                            `<td class="${cellClasses.join(' ')}"${styleAttr}${titleAttr} data-venue="${escapeHtml(venue.code)}" data-date="${currentCheckDate}">${badgeHtml}</td>`;
-                    } else {
-                        rowHtml += `<td class="${cellClasses.join(' ')}"></td>`;
-                    }
-                }
-
-                tbody.insertAdjacentHTML('beforeend', `<tr>${rowHtml}</tr>`);
-            });
-        }
-
-        // 🛡️ 点格子看明细：用事件委派 + data-venue / data-date 属性，不把场地名称拼进 onclick 字符串
-        // （以前场地名称里只要有单引号，例如 Teacher's Room，整排格子都点不开）
-        document.getElementById('tbodyRows').addEventListener('click', function (e) {
-            const cell = e.target.closest('td.clickable-cell');
-            if (!cell || !cell.dataset.venue) return;
-            showBookingModal(cell.dataset.venue, cell.dataset.date);
+        const statuses = sec.items.filter(g => g.kind === 'status').sort((a, b) => a.hall.order - b.hall.order);
+        const events = sec.items.filter(g => g.kind === 'event')
+          .sort((a, b) => firstTimeOf(a).localeCompare(firstTimeOf(b)) || a.hall.order - b.hall.order);
+        statuses.forEach(g => {
+          const c = HEX_COLOR_RE.test(g.color) ? g.color : '#f59e0b';
+          dayHtml += `<div class="pv-item pv-status" style="border-left-color:${c}" data-venue="${escapeHtml(g.hall.code)}" data-date="${clickDate}">🚧 ${escapeHtml(g.hall.label)} · ${escapeHtml(g.status)}</div>`;
         });
+        events.forEach(g => {
+          const c = unitColorMap.get(g.unit);
+          const border = (c && HEX_COLOR_RE.test(c)) ? ` style="border-left-color:${c}"` : '';
+          const time = Array.from(g.times).sort().join('、');
+          dayHtml += `<div class="pv-item"${border} data-venue="${escapeHtml(g.hall.code)}" data-date="${clickDate}">` +
+            `<div class="pv-line1"><span class="pv-hall">${escapeHtml(g.hall.label)}</span><span class="pv-time">${escapeHtml(time)}</span></div>` +
+            `<div class="pv-event">${escapeHtml(g.activity) || '（未填活动名称）'}</div>` +
+            (g.unit ? `<div class="pv-unit">${escapeHtml(g.unit)}</div>` : '') +
+            '</div>';
+        });
+        html += `<div class="pv-day${isPast ? ' past' : ''}${isOngoing ? ' today' : ''}" data-date="${clickDate}">${dayHtml}</div>`;
+      });
+      bodyEl.innerHTML = html;
 
-        function showBookingModal(venueCode, dateStr) {
-            const matches = recordIndex.get(dateStr + '|' + venueCode) || [];
-            const statusMatches = specialStatusIndex.get(dateStr + '|' + venueCode) || [];
+      // 看本月：第一次显示时把公告栏卷到"今天或之后的第一天"，前面过去的活动往上卷就看得到
+      if (previewScrolledMonth !== selectedMonth) {
+        previewScrolledMonth = selectedMonth;
+        const panel = document.getElementById('announcementPanel');
+        const firstUpcoming = selectedMonth === todayStr.slice(0, 7) ?
+          bodyEl.querySelector('.pv-day:not(.past)') : null;
+        const hasPast = !!bodyEl.querySelector('.pv-day.past');
+        const headerH = panel.querySelector('.announcement-header').offsetHeight;
+        panel.scrollTop = (firstUpcoming && hasPast) ? Math.max(0, firstUpcoming.offsetTop - headerH - 8) : 0;
+      }
+    }
 
-            if (matches.length === 0 && statusMatches.length === 0) return;
+    // 点预告里的活动 → 跟点矩阵格子一样，打开那个场地当天的明细
+    document.getElementById('eventPreviewBody').addEventListener('click', function (e) {
+      const item = e.target.closest('.pv-item');
+      if (!item || !item.dataset.venue) return;
+      showBookingModal(item.dataset.venue, item.dataset.date);
+    });
 
-            const modalBody = document.getElementById('modalMainBody');
-            modalBody.innerHTML = '';
-
-            // 🚧 特殊状态标记放在最上面单独一块，跟下面的一般借用记录明确分开
-            if (statusMatches.length > 0) {
-                const chips = statusMatches.map(s => {
-                    const c = HEX_COLOR_RE.test(s.color) ? s.color : '#f59e0b';
-                    return `<span class="legend-chip"><span class="legend-swatch" style="background:${c}"></span>${escapeHtml(s.status)}</span>`;
-                }).join(' ');
-                modalBody.insertAdjacentHTML('beforeend', `
-        <div class="mb-3 pb-3 border-bottom">
-          <div class="fw-bold mb-2" style="color:#b45309;">🚧 特殊状态</div>
-          <div class="legend-chips" style="display:inline-flex;">${chips}</div>
-        </div>
-      `);
-            }
-
-            matches.forEach((m, index) => {
-                let blockHtml = `
-        <div class="booking-item-block ${index > 0 ? 'mt-4 pt-3 border-top' : ''}">
-          <div class="d-flex align-items-center mb-3">
-            <span class="badge bg-info text-dark px-3 py-2 me-3 fw-bold" style="font-size: 14px;">${escapeHtml(venueCode)}</span>
-            <h5 class="m-0 fw-bold text-dark">${escapeHtml(m.活动) || '无活动'}</h5>
-          </div>
-          <table class="table table-borderless m-0" style="font-size: 15px;">
-            <tr>
-              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">🏢 借用单位:</td>
-              <td class="text-dark fw-bold">${escapeHtml(m.单位) || '-'}</td>
-            </tr>
-            <tr>
-              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">🕒 借用时间:</td>
-              <td class="text-danger fw-bold">${escapeHtml(m.时间) || '-'}</td>
-            </tr>
-            <tr>
-              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">✍️ 申请人员:</td>
-              <td class="text-dark">${escapeHtml(m.填写人) || '无'}</td>
-            </tr>
-            <tr>
-              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">📝 填写日期:</td>
-              <td class="text-muted">${escapeHtml(m.填写日期) || '-'}</td>
-            </tr>
-          </table>
-        </div>
-      `;
-                modalBody.insertAdjacentHTML('beforeend', blockHtml);
-            });
-
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('bookingDetailModal')).show();
+    function checkAndRender(counter) {
+      if (counter === TOTAL_LOADS) {
+        initialRenderDone = true;
+        document.getElementById('loadingOverlay').style.display = 'none';
+        fitMatrixHeight();
+        if (initLoadError) {
+          renderEventPreview();
+          document.getElementById('tbodyRows').innerHTML =
+            '<tr><td class="text-danger fw-bold py-4" style="white-space:normal;">⚠️ ' +
+            escapeHtml(initLoadError) + '<br>请稍后重新整理网页再试一次。</td></tr>';
+          return;
         }
-    </script>
+        renderMatrix();
+      }
+    }
+
+    // 🎨 在工具条下方生成"🏢 行政单位："图例：严格按 unitColorList（后端已按《场地编号》表格
+    // 原始顺序整理好、且已排除学会团体）的顺序显示，只列出真的有设色的单位
+    function renderUnitLegend() {
+      const row = document.getElementById('unitLegendRow');
+      const container = document.getElementById('unitLegendChips');
+      const items = unitColorList.filter(item => HEX_COLOR_RE.test(item.color));
+      if (items.length === 0) {
+        row.classList.add('d-none');
+        container.innerHTML = '';
+        updateLegendBar();
+        return;
+      }
+      container.innerHTML = items.map(item =>
+        `<span class="legend-chip"><span class="legend-swatch" style="background:${item.color}"></span>${escapeHtml(item.unit)}</span>`
+      ).join('');
+      row.classList.remove('d-none');
+      updateLegendBar();
+    }
+
+    // 🚧 在单位图例下方生成"🚧 特殊状态："图例：来自《特殊状态》表 A 列，只列出真的有上色的状态类型
+    function renderSpecialStatusLegend() {
+      const row = document.getElementById('specialStatusLegendRow');
+      const container = document.getElementById('specialStatusLegendChips');
+      const items = specialStatusColorList.filter(item => HEX_COLOR_RE.test(item.color));
+      if (items.length === 0) {
+        row.classList.add('d-none');
+        container.innerHTML = '';
+        updateLegendBar();
+        return;
+      }
+      container.innerHTML = items.map(item =>
+        `<span class="legend-chip"><span class="legend-swatch" style="background:${item.color}"></span>${escapeHtml(item.name)}</span>`
+      ).join('');
+      row.classList.remove('d-none');
+      updateLegendBar();
+    }
+
+    // 图例条：三组都藏起时整条藏起；高度变了要重新算矩阵高度
+    function updateLegendBar() {
+      const bar = document.getElementById('legendBar');
+      const any = ['unitLegendRow', 'specialStatusLegendRow', 'holidayLegendRow']
+        .some(id => !document.getElementById(id).classList.contains('d-none'));
+      bar.classList.toggle('d-none', !any);
+      fitMatrixHeight();
+    }
+
+    // 矩阵和公告栏的高度 = 屏幕高度 − 上面标题列和图例条的高度（图例换行时会变高，所以用量的）
+    function fitMatrixHeight() {
+      const top = document.getElementById('topArea');
+      if (!top) return;
+      const h = Math.ceil(top.getBoundingClientRect().bottom + window.scrollY);
+      document.documentElement.style.setProperty('--top-h', h + 'px');
+    }
+    window.addEventListener('resize', fitMatrixHeight);
+
+    // 🏖️ 算出某个月（monthNum 1~12）里哪几天是假期，回传 Set<日>；超过当月天数的日子会被截掉
+    // （例如假期设定写 02 | 25 | 31，二月只会算到 28/29 号）
+    function getHolidayDaysForMonth(monthNum, daysInMonth) {
+      const days = new Set();
+      holidaySettings.forEach(h => {
+        if (Number(h.month) !== monthNum) return;
+        const from = Math.max(1, Number(h.start));
+        const to = Math.min(daysInMonth, Number(h.end));
+        for (let d = from; d <= to; d++) days.add(d);
+      });
+      return days;
+    }
+
+    // 🏖️ "🏖️ 假期："图例：把当月的假期日子合并成连续区段显示（例如 05/10-14/10），没有假期就整行隐藏
+    function renderHolidayLegend(monthNum, holidayDays) {
+      const row = document.getElementById('holidayLegendRow');
+      const container = document.getElementById('holidayLegendChips');
+      const sorted = Array.from(holidayDays).sort((a, b) => a - b);
+      if (sorted.length === 0) {
+        row.classList.add('d-none');
+        container.innerHTML = '';
+        updateLegendBar();
+        return;
+      }
+      const pad = n => String(n).padStart(2, '0');
+      const ranges = [];
+      sorted.forEach(d => {
+        const last = ranges[ranges.length - 1];
+        if (last && d === last[1] + 1) last[1] = d;
+        else ranges.push([d, d]);
+      });
+      container.innerHTML = ranges.map(([a, b]) => {
+        const label = a === b ? `${pad(a)}/${pad(monthNum)}` :
+          `${pad(a)}/${pad(monthNum)}-${pad(b)}/${pad(monthNum)}`;
+        return `<span class="legend-chip"><span class="legend-swatch" style="background:var(--holiday-tint); border:1px solid #eab308;"></span>${label}</span>`;
+      }).join('');
+      row.classList.remove('d-none');
+      updateLegendBar();
+    }
+
+    // 🈶 生成中文的"年"/"月"下拉选单选项，年份给前后各 3 年的范围
+    function populateYearMonthSelectors(selectedYear, selectedMonthNum) {
+      const yearSelect = document.getElementById('yearSelect');
+      const monthSelect = document.getElementById('monthSelect');
+      const currentYear = new Date().getFullYear();
+
+      yearSelect.innerHTML = '';
+      for (let y = currentYear - 3; y <= currentYear + 3; y++) {
+        const opt = document.createElement('option');
+        opt.value = String(y);
+        opt.textContent = y + '年';
+        if (y === selectedYear) opt.selected = true;
+        yearSelect.appendChild(opt);
+      }
+
+      monthSelect.innerHTML = '';
+      for (let m = 1; m <= 12; m++) {
+        const opt = document.createElement('option');
+        opt.value = String(m).padStart(2, '0');
+        opt.textContent = m + '月';
+        if (m === selectedMonthNum) opt.selected = true;
+        monthSelect.appendChild(opt);
+      }
+    }
+
+    // 年/月下拉选单一改动，拼回 "yyyy-MM" 存进隐藏栏位 #monthPicker（其余逻辑都读这个值，不用改）
+    function handleYearMonthChange() {
+      const year = document.getElementById('yearSelect').value;
+      const month = document.getElementById('monthSelect').value;
+      document.getElementById('monthPicker').value = `${year}-${month}`;
+      onMonthChange();
+    }
+
+    // 🕒 每次成功从后端拉到当月数据，就更新一次"更新时间"显示，方便使用者判断眼前的表格是不是最新的
+    function updateRefreshTimeDisplay() {
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const text =
+        `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      document.getElementById('updateTimeText').innerText = text;
+    }
+
+    // 🚧 同时拉「当月借用记录」和「当月特殊状态标记」这两笔独立的数据，两个都回来了才算完成，
+    // 避免矩阵渲染的时候特殊状态数据还没到，格子先漏画一次颜色
+    let monthRequestSeq = 0;
+    function loadRecordsForSelectedMonth(callback) {
+      const selectedMonth = document.getElementById('monthPicker').value;
+      // 🛡️ 每次请求编号：如果在回应回来之前又切换了月份，旧月份的回应直接丢弃，
+      // 不会盖掉新月份的资料（以前可能出现"选了 10 月却显示 9 月的格子"）
+      const mySeq = ++monthRequestSeq;
+      let pending = 2;
+      let nextRecords = [];
+      let nextStatuses = [];
+      const finishOne = function () {
+        pending--;
+        if (pending === 0) {
+          if (mySeq !== monthRequestSeq) return;
+          bookingRecords = nextRecords;
+          specialStatusList = nextStatuses;
+          updateRefreshTimeDisplay();
+          if (callback) callback();
+        }
+      };
+
+      google.script.run
+        .withSuccessHandler(function (records) {
+          nextRecords = records || [];
+          finishOne();
+        })
+        .withFailureHandler(function (err) {
+          // 背景自动刷新失败时不跳警告，保留原本画面，下次再试
+          if (initialRenderDone && document.getElementById('loadingOverlay').style.display !== 'block') {
+            pending = -1;
+            return;
+          }
+          alert('读取记录失败: ' + (err && err.message ? err.message : err));
+          nextRecords = [];
+          finishOne();
+        })
+        .readRecordsForMonth(selectedMonth);
+
+      google.script.run
+        .withSuccessHandler(function (list) {
+          nextStatuses = list || [];
+          finishOne();
+        })
+        .withFailureHandler(function () {
+          nextStatuses = [];
+          finishOne();
+        })
+        .readSpecialStatusForMonth(selectedMonth);
+    }
+
+    function onMonthChange() {
+      document.getElementById('loadingOverlay').style.display = 'block';
+      loadRecordsForSelectedMonth(function () {
+        renderMatrix();
+        document.getElementById('loadingOverlay').style.display = 'none';
+      });
+    }
+
+    // ⚡ 把记录按「日期|场地编号」建成索引，矩阵渲染时改成 O(1) 查表，
+    // 不用再对每一格都把全部记录扫一遍
+    function buildRecordIndex() {
+      const index = new Map();
+      bookingRecords.forEach(r => {
+        const recDate = r.使用日期 || '';
+        const rawVenue = (r.场地 || '').trim();
+        // 兼容历史数据可能存的是场地名称而非编号
+        const matchedVenue = staticVenues.find(v => rawVenue === v.code || rawVenue === v.name ||
+          rawVenue === (v.code + ' ' + (v.name || '')));
+        const resolvedCode = matchedVenue ? matchedVenue.code : rawVenue;
+        const key = recDate + '|' + resolvedCode;
+        if (!index.has(key)) index.set(key, []);
+        index.get(key).push(r);
+      });
+      return index;
+    }
+
+    // 🚧 跟 buildRecordIndex() 是同一个思路，把当月的特殊状态标记按「日期|场地编号」建成索引
+    function buildSpecialStatusIndex() {
+      const index = new Map();
+      specialStatusList.forEach(s => {
+        const key = s.date + '|' + s.venueCode;
+        if (!index.has(key)) index.set(key, []);
+        index.get(key).push(s);
+      });
+      return index;
+    }
+
+    // 「编号-名称」取编号（例如 "12-教务处" → "12"）；没有 "-" 就取前 3 个字
+    function unitShortCode(unit) {
+      const u = String(unit || '').trim();
+      if (!u) return '?';
+      const i = u.indexOf('-');
+      return i > 0 ? u.substring(0, i).trim() : u.substring(0, 3);
+    }
+
+    // 深/浅字色：亮度 > 0.6 用深色字，否则白字（跟其他页面同一个门槛）
+    function readableTextOn(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+      return lum > 0.6 ? '#1e293b' : '#ffffff';
+    }
+
+    function renderMatrix() {
+      const selectedMonth = document.getElementById('monthPicker').value;
+      renderEventPreview(); // 🎭 公告栏的活动预告跟矩阵用同一份当月资料，一起更新
+      if (!selectedMonth || staticVenues.length === 0) return;
+
+      recordIndex = buildRecordIndex(); // 每次渲染前重建一次索引（O(记录数)），比每格都扫一遍全部记录快得多
+      specialStatusIndex = buildSpecialStatusIndex(); // 🚧 同上，特殊状态标记也建一份索引
+
+      const [year, month] = selectedMonth.split('-');
+      const daysInMonth = new Date(year, month, 0).getDate();
+      // 🏖️ 这个月哪几天是假期（假期设定每年通用，所以只看月份，不看年份）
+      const holidayDays = getHolidayDaysForMonth(parseInt(month, 10), daysInMonth);
+      renderHolidayLegend(parseInt(month, 10), holidayDays);
+
+      // 🆕 找出"今天"是几号（只有在浏览的月份正好是本月时才会命中），方便在矩阵里高亮整列
+      const today = new Date();
+      const todayDateStr = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' +
+        String(today.getDate()).padStart(2, '0');
+      const isViewingCurrentMonth = (selectedMonth === today.getFullYear() + '-' + String(today.getMonth() + 1)
+        .padStart(2, '0'));
+
+      const thead = document.getElementById('theadRow');
+      const tbody = document.getElementById('tbodyRows');
+      thead.innerHTML = '';
+      tbody.innerHTML = '';
+
+      // 🔧 只画当月的天数（以前固定 31 栏，月底多出来的灰格子占位置）；场地栏固定宽，日期格平分
+      document.getElementById('matrixCols').innerHTML =
+        '<col style="width: var(--sticky-col1-w)">' + '<col>'.repeat(daysInMonth);
+      document.getElementById('matrixTable').style.setProperty('--days', daysInMonth);
+
+      let headHtml = `<th class="sticky-left-1">场地</th>`;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateObj = new Date(year, parseInt(month) - 1, d);
+        const dayOfWeek = dateObj.getDay();
+        const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
+        const isToday = isViewingCurrentMonth && d === today.getDate();
+        const isHoliday = holidayDays.has(d);
+        let headClass = 'day-col';
+        if (dayOfWeek === 1 && d > 1) headClass += ' week-start';
+        if (isToday) headClass += ' today-header';
+        else if (isHoliday) headClass += ' holiday-header';
+        else if (isWeekend) headClass += ' weekend-header';
+        const headTitle = isHoliday ? ' title="🏖️ 假期"' : '';
+        headHtml += `<th class="${headClass}"${headTitle}>${d}<br>${weekdaysMap[dayOfWeek]}</th>`;
+      }
+      thead.innerHTML = headHtml;
+
+      staticVenues.forEach(venue => {
+        // 编号 + 名称合成一栏：名称空或跟编号一样就只写编号；完整文字放 title（太长被截掉时鼠标移上去看）
+        const code = String(venue.code || '');
+        const name = String(venue.name || '').trim();
+        const showName = name && name !== code;
+        const fullTitle = showName ? code + ' ' + name : code;
+        let rowHtml = `<td class="sticky-left-1" title="${escapeHtml(fullTitle)}"><span class="v-code">${escapeHtml(code)}</span>` +
+          (showName ? `<span class="v-name">${escapeHtml(name)}</span>` : '') + '</td>';
+
+        for (let day = 1; day <= daysInMonth; day++) {
+          const dayStr = String(day).padStart(2, '0');
+          const currentCheckDate = `${year}-${month}-${dayStr}`;
+
+          const dateObj = new Date(year, parseInt(month) - 1, day);
+          const dayOfWeek = dateObj.getDay();
+          const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
+          let cellClasses = [];
+          if (isWeekend) cellClasses.push('weekend-cell');
+          if (dayOfWeek === 1 && day > 1) cellClasses.push('week-start');
+          if (currentCheckDate === todayDateStr) cellClasses.push('today-cell');
+          if (holidayDays.has(day)) cellClasses.push('holiday-cell'); // 🏖️ 假期整列填黄色
+
+          // ⚡ 改用索引查表（O(1)），不再对每一格都重新过滤一遍全部记录
+          const matches = recordIndex.get(currentCheckDate + '|' + venue.code) || [];
+          // 🚧 同一格如果这个场地这天有特殊状态标记，跟一般借用记录分开查、分开叠加显示
+          const statusMatches = specialStatusIndex.get(currentCheckDate + '|' + venue.code) || [];
+
+          const styleParts = [];
+          let badgeHtml = '';
+          let titleAttr = '';
+
+          if (matches.length > 0) {
+            cellClasses.push('clickable-cell');
+            // 🎨 按这一格里涉及的借用单位，套用《场地编号》表上设置的对应颜色（整格染色）；
+            // 同一格如果有多个不同单位（同场地同天但时段不重叠的多笔借用），用斜向分段的渐层
+            // 一次性把每个单位的颜色都展示出来，而不是只显示其中一个
+            const cellColors = [];
+            matches.forEach(m => {
+              const u = String(m.单位 || '').trim();
+              const c = unitColorMap.get(u);
+              if (c && HEX_COLOR_RE.test(c) && cellColors.indexOf(c) === -1) cellColors
+                .push(c);
+            });
+            if (cellColors.length === 1) {
+              styleParts.push(`background-color:${cellColors[0]} !important`);
+            } else if (cellColors.length > 1) {
+              const n = cellColors.length;
+              const stops = cellColors.map((c, i) =>
+                `${c} ${(i / n * 100).toFixed(2)}%, ${c} ${((i + 1) / n * 100).toFixed(2)}%`
+              ).join(', ');
+              styleParts.push(`background-image: linear-gradient(135deg, ${stops}) !important`);
+            }
+            // 格子里写什么：只有一个单位 → 单位编号（「编号-名称」的编号，字色按底色深浅）；
+            // 几个不同单位 → 圆徽章写有几个单位。完整内容点开格子看
+            const units = [];
+            matches.forEach(m => {
+              const u = String(m.单位 || '').trim();
+              if (units.indexOf(u) === -1) units.push(u);
+            });
+            if (units.length === 1) {
+              const ink = cellColors.length === 1 ? readableTextOn(cellColors[0]) : 'var(--ink)';
+              badgeHtml = `<span class="unit-code" style="color:${ink}">${escapeHtml(unitShortCode(units[0]))}</span>`;
+            } else {
+              badgeHtml = `<span class="check-badge">${units.length}</span>`;
+            }
+            if (cellColors.length === 0) styleParts.push('background-color:#dbeafe !important');
+            if (!titleAttr) titleAttr = ` title="${escapeHtml(units.join('、'))}"`;
+          }
+
+          // 🚧 特殊状态覆盖标记：不管这一格有没有一般借用记录，只要场地当天有特殊状态就用彩色
+          // 内框 + 右上角图示标出来（跟一般借用的背景染色分开叠加，两者可以同时存在、互不影响）
+          if (statusMatches.length > 0) {
+            if (cellClasses.indexOf('clickable-cell') === -1) cellClasses.push('clickable-cell');
+            cellClasses.push('has-special-status');
+            const firstColor = statusMatches.map(s => s.color).find(c => HEX_COLOR_RE.test(c)) ||
+              '#f59e0b';
+            styleParts.push(`box-shadow: inset 0 0 0 3px ${firstColor}`);
+            if (matches.length === 0) {
+              // 没有借用记录时，用状态色打一层淡淡的底（要 !important，不然会被周末/今天/假期的底色盖掉）
+              styleParts.push(`background-color:${firstColor}26 !important`);
+            }
+            titleAttr = ` title="🚧 ${escapeHtml(statusMatches.map(s => s.status).join('、'))}"`;
+            badgeHtml =
+              '<span class="status-badge" style="position:absolute; top:0; right:1px; font-size:9px; line-height:1;">🚧</span>' +
+              badgeHtml;
+          }
+
+          if (matches.length > 0 || statusMatches.length > 0) {
+            if (statusMatches.length > 0) styleParts.push(
+              'position:relative'); // 🚧 图示用绝对定位贴右上角，格子本身要先有个定位基准
+            const styleAttr = styleParts.length > 0 ? ` style="${styleParts.join('; ')};"` : '';
+            rowHtml +=
+              `<td class="${cellClasses.join(' ')}"${styleAttr}${titleAttr} data-venue="${escapeHtml(venue.code)}" data-date="${currentCheckDate}">${badgeHtml}</td>`;
+          } else {
+            rowHtml += `<td class="${cellClasses.join(' ')}"></td>`;
+          }
+        }
+
+        tbody.insertAdjacentHTML('beforeend', `<tr>${rowHtml}</tr>`);
+      });
+    }
+
+    // 🛡️ 点格子看明细：用事件委派 + data-venue / data-date 属性，不把场地名称拼进 onclick 字符串
+    // （以前场地名称里只要有单引号，例如 Teacher's Room，整排格子都点不开）
+    document.getElementById('tbodyRows').addEventListener('click', function (e) {
+      const cell = e.target.closest('td.clickable-cell');
+      if (!cell || !cell.dataset.venue) return;
+      showBookingModal(cell.dataset.venue, cell.dataset.date);
+    });
+
+    function showBookingModal(venueCode, dateStr) {
+      const matches = recordIndex.get(dateStr + '|' + venueCode) || [];
+      const statusMatches = specialStatusIndex.get(dateStr + '|' + venueCode) || [];
+
+      if (matches.length === 0 && statusMatches.length === 0) return;
+
+      const modalBody = document.getElementById('modalMainBody');
+      modalBody.innerHTML = '';
+
+      // 🚧 特殊状态标记放在最上面单独一块，跟下面的一般借用记录明确分开
+      if (statusMatches.length > 0) {
+        const chips = statusMatches.map(s => {
+          const c = HEX_COLOR_RE.test(s.color) ? s.color : '#f59e0b';
+          return `<span class="legend-chip"><span class="legend-swatch" style="background:${c}"></span>${escapeHtml(s.status)}</span>`;
+        }).join(' ');
+        modalBody.insertAdjacentHTML('beforeend', `
+    <div class="mb-3 pb-3 border-bottom">
+      <div class="fw-bold mb-2" style="color:#b45309;">🚧 特殊状态</div>
+      <div class="legend-chips" style="display:inline-flex;">${chips}</div>
+    </div>
+    `);
+      }
+
+      matches.forEach((m, index) => {
+        let blockHtml = `
+    <div class="booking-item-block ${index > 0 ? 'mt-4 pt-3 border-top' : ''}">
+      <div class="d-flex align-items-center mb-3">
+      <span class="badge bg-info text-dark px-3 py-2 me-3 fw-bold" style="font-size: 14px;">${escapeHtml(venueCode)}</span>
+      <h5 class="m-0 fw-bold text-dark">${escapeHtml(m.活动) || '无活动'}</h5>
+      </div>
+      <table class="table table-borderless m-0" style="font-size: 15px;">
+      <tr>
+        <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">🏢 借用单位:</td>
+        <td class="text-dark fw-bold">${escapeHtml(m.单位) || '-'}</td>
+      </tr>
+      <tr>
+        <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">🕒 借用时间:</td>
+        <td class="text-danger fw-bold">${escapeHtml(m.时间) || '-'}</td>
+      </tr>
+      <tr>
+        <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">✍️ 申请人员:</td>
+        <td class="text-dark">${escapeHtml(m.填写人) || '无'}</td>
+      </tr>
+      <tr>
+        <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">📝 填写日期:</td>
+        <td class="text-muted">${escapeHtml(m.填写日期) || '-'}</td>
+      </tr>
+      </table>
+    </div>
+    `;
+        modalBody.insertAdjacentHTML('beforeend', blockHtml);
+      });
+
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('bookingDetailModal')).show();
+    }
+  </script>
 </body>
 
 </html>

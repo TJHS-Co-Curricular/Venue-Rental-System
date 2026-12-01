@@ -186,6 +186,12 @@
       font-weight: 700;
     }
 
+    /* 「还有 N 项」点开的当天清单：太长就在框里卷动，不要超出屏幕 */
+    .fc .fc-popover .fc-popover-body {
+      max-height: 60vh;
+      overflow-y: auto;
+    }
+
     /* 「还有 N 项」连结 */
     .fc .fc-daygrid-more-link {
       font-size: 12px;
@@ -246,6 +252,11 @@
           </div>
           <hr class="text-muted">
           <table class="table table-borderless m-0" style="font-size: 15px;">
+            <!-- 合并的借用（几个场地同一个活动）才显示这一行 -->
+            <tr id="modalVenuesRow" style="display: none;">
+              <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">📍 场地:</td>
+              <td id="modalVenues" class="text-dark" style="word-break: break-word;"></td>
+            </tr>
             <tr>
               <td class="fw-bold text-secondary text-nowrap" style="width: 1%;" id="modalUnitLabel">🏢 借用单位:</td>
               <td id="modalUnit" class="text-dark fw-bold" style="word-break: break-word;"></td>
@@ -440,69 +451,96 @@
         '0');
     }
 
-    // 🧠 核心：把后端记录洗成 FullCalendar 事件需要的格式，同时把纯文本时间映射为标准 ISO 坐标时间
+    // 🧠 核心：把后端记录洗成 FullCalendar 事件。2026-12-01 起「同一天 + 同活动 + 同单位 + 同时间」的
+    // 记录合成一项（例如全校大会一次借 60 个场地，以前一天 60 条），标题写「[N 个场地] 活动」，点开列出全部场地。
+    // 只改显示，资料不变
     function buildEventsFromRecords(data) {
-      return data.map(item => {
-        let isoDate = item.使用日期 || '';
-        let timeStr = item.时间 || '';
-
-        let eventStart = isoDate;
-        let eventEnd = null;
-        let isAllDay = true; // 默认为全天事件
-
-        // 智能时间解析器：自动提取文本中的"小时"和"分钟"
-        // 兼容格式："14:00-16:00", "08.00 - 1200", "0800-1200" 等
-        if (isoDate && timeStr) {
-          const regex = /(?:^|\D)(\d{1,2})[:.]?(\d{2})(?=\D|$)/g;
-          let timeMatches = [];
-          let match;
-
-          while ((match = regex.exec(timeStr)) !== null) {
-            timeMatches.push({
-              h: parseInt(match[1]),
-              m: parseInt(match[2])
-            });
-          }
-
-          if (timeMatches.length >= 2) {
-            let sH = String(timeMatches[0].h).padStart(2, '0');
-            let sM = String(timeMatches[0].m).padStart(2, '0');
-            let eH = String(timeMatches[1].h).padStart(2, '0');
-            let eM = String(timeMatches[1].m).padStart(2, '0');
-
-            eventStart = `${isoDate}T${sH}:${sM}:00`;
-            eventEnd = `${isoDate}T${eH}:${eM}:00`;
-            isAllDay = false; // 拥有了绝对时间锚点，不再是全天事件
-          }
-        }
-
-        const unitName = String(item.单位 || '').trim(); // 跟矩阵总表一样先去掉前后空格再比对颜色
-        const unitColor = unitColorMap.get(unitName);
-
-        const eventObj = {
-          title: `[${item.场地 || '未知'}] ${item.活动 || '无活动'}`,
-          start: eventStart,
-          end: eventEnd,
-          allDay: isAllDay,
-          extendedProps: {
-            time: item.时间 || '-',
-            filler: item.填写人 || '无',
-            unit: unitName || '-',
-            venue: item.场地 || '-',
-            event: item.活动 || '-',
-            fillDate: item.填写日期 || '未记录'
-          }
-        };
-
-        // 🎨 有对应行政单位颜色的记录，事件底色跟着套用（不影响没上色的学会团体/其他记录）
-        if (unitColor && HEX_COLOR_RE.test(unitColor)) {
-          eventObj.backgroundColor = unitColor;
-          eventObj.borderColor = unitColor;
-          eventObj.textColor = pickReadableTextColor(unitColor);
-        }
-
-        return eventObj;
+      const groups = new Map();
+      data.forEach(item => {
+        const key = [item.使用日期, String(item.活动 || '').trim(), String(item.单位 || '').trim(),
+          String(item.时间 || '').replace(/\s+/g, '')].join('\u0001');
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(item);
       });
+      const events = [];
+      groups.forEach(items => {
+        const ev = buildOneBookingEvent(items[0]);
+        if (items.length > 1) {
+          const venues = Array.from(new Set(items.map(r => String(r.场地 || '未知').trim())))
+            .sort((a, b) => a.localeCompare(b, 'zh'));
+          const fillers = Array.from(new Set(items.map(r => String(r.填写人 || '').trim()).filter(Boolean)));
+          const venueText = venues.length === 1 ? venues[0] : `${venues.length} 个场地`;
+          ev.title = `[${venueText}] ${items[0].活动 || '无活动'}`;
+          ev.extendedProps.venue = venueText;
+          ev.extendedProps.venues = venues;
+          ev.extendedProps.filler = fillers.join('、') || '无';
+        }
+        events.push(ev);
+      });
+      return events;
+    }
+
+    // 一笔记录 → 一个 FullCalendar 事件（纯文本时间换成 ISO 时间）
+    function buildOneBookingEvent(item) {
+      let isoDate = item.使用日期 || '';
+      let timeStr = item.时间 || '';
+
+      let eventStart = isoDate;
+      let eventEnd = null;
+      let isAllDay = true; // 默认为全天事件
+
+      // 智能时间解析器：自动提取文本中的"小时"和"分钟"
+      // 兼容格式："14:00-16:00", "08.00 - 1200", "0800-1200" 等
+      if (isoDate && timeStr) {
+        const regex = /(?:^|\D)(\d{1,2})[:.]?(\d{2})(?=\D|$)/g;
+        let timeMatches = [];
+        let match;
+
+        while ((match = regex.exec(timeStr)) !== null) {
+          timeMatches.push({
+            h: parseInt(match[1]),
+            m: parseInt(match[2])
+          });
+        }
+
+        if (timeMatches.length >= 2) {
+          let sH = String(timeMatches[0].h).padStart(2, '0');
+          let sM = String(timeMatches[0].m).padStart(2, '0');
+          let eH = String(timeMatches[1].h).padStart(2, '0');
+          let eM = String(timeMatches[1].m).padStart(2, '0');
+
+          eventStart = `${isoDate}T${sH}:${sM}:00`;
+          eventEnd = `${isoDate}T${eH}:${eM}:00`;
+          isAllDay = false; // 拥有了绝对时间锚点，不再是全天事件
+        }
+      }
+
+      const unitName = String(item.单位 || '').trim(); // 跟矩阵总表一样先去掉前后空格再比对颜色
+      const unitColor = unitColorMap.get(unitName);
+
+      const eventObj = {
+        title: `[${item.场地 || '未知'}] ${item.活动 || '无活动'}`,
+        start: eventStart,
+        end: eventEnd,
+        allDay: isAllDay,
+        extendedProps: {
+          time: item.时间 || '-',
+          filler: item.填写人 || '无',
+          unit: unitName || '-',
+          venue: item.场地 || '-',
+          event: item.活动 || '-',
+          fillDate: item.填写日期 || '未记录'
+        }
+      };
+
+      // 🎨 有对应行政单位颜色的记录，事件底色跟着套用（不影响没上色的学会团体/其他记录）
+      if (unitColor && HEX_COLOR_RE.test(unitColor)) {
+        eventObj.backgroundColor = unitColor;
+        eventObj.borderColor = unitColor;
+        eventObj.textColor = pickReadableTextColor(unitColor);
+      }
+
+      return eventObj;
     }
 
     // 🚧 特殊状态 → 全天事件。2026-12-01 起合并显示（以前每个场地每天一条，考试周一天 36 条，月视图被撑得很长）：
@@ -701,6 +739,7 @@
             document.getElementById('modalTime').innerText = p.from === p.to ? formatDmy(p.from) + '（全天）' :
               `${formatDmy(p.from)} - ${formatDmy(p.to)}（全天）`;
             document.getElementById('modalFiller').innerText = p.filler;
+            document.getElementById('modalVenuesRow').style.display = 'none';
           } else {
             setModalLabels('🏢 借用单位:', '🕒 借用时间:', '📝 填写日期:');
             document.getElementById('modalVenue').innerText = p.venue;
@@ -709,6 +748,9 @@
             document.getElementById('modalTime').innerText = p.time;
             document.getElementById('modalFiller').innerText = p.filler;
             document.getElementById('modalFillDate').innerText = p.fillDate;
+            const many = Array.isArray(p.venues) && p.venues.length > 1;
+            document.getElementById('modalVenues').innerText = many ? p.venues.join('、') : '';
+            document.getElementById('modalVenuesRow').style.display = many ? '' : 'none';
           }
 
           const bookingModal = new bootstrap.Modal(document.getElementById('bookingDetailModal'));

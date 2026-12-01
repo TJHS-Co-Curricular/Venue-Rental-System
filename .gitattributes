@@ -1,0 +1,6 @@
+# 换行统一：代码和文档一律 LF（clasp push 不在乎，但避免 Windows 编辑器改成 CRLF 造成整份文件都变动）
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary

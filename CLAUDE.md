@@ -17,7 +17,7 @@
 | 项目 | 版本 / 说明 |
 |---|---|
 | 执行环境 | Google Apps Script，V8 runtime（`appsscript.json`：`runtimeVersion: V8`、时区 `Asia/Singapore`、`exceptionLogging: STACKDRIVER`） |
-| 网页应用 | `executeAs: USER_DEPLOYING`（以部署者身份执行）、`access: DOMAIN`（只开放学校网域 tsunjin.edu.my） |
+| 网页应用 | `executeAs: USER_DEPLOYING`（以部署者身份执行）、`access: ANYONE_ANONYMOUS`（任何人不用登入就能打开，维护者定 2026-11-28；管理端仍然靠白名单挡） |
 | 资料库 | Google Sheets（借用记录每月一张工作表） |
 | 用到的服务 | SpreadsheetApp、HtmlService、Session、Utilities、LockService、CacheService、ScriptApp、Logger。**没有进阶服务**（People API 已移除，不要加回来） |
 | 前端 | HtmlService 模板页面，原生 JS（无构建步骤、无框架） |
@@ -40,6 +40,8 @@ TVBoard.html        电视看板（大讲堂 / 大礼堂 / 伯才堂本周时段
 appsscript.json     Apps Script 清单
 .clasp.json         clasp 设定（scriptId）。被 .gitignore 排除，新复制的项目要自己补
 .gitignore          排除 .clasp.json、Claude outputs/
+.editorconfig       编辑器统一格式：UTF-8、LF、2 格空格缩进、结尾换行
+.gitattributes      换行统一 LF
 README.md           给管理员 / 部署者：设定、使用、常见问题
 CHANGELOG.md        历次改动（最新在最上面）
 CLAUDE.md           本文件
@@ -158,6 +160,7 @@ J 系统时间戳    同一次提交共享同一个值 = "同批"；修改时保
 
 - **A 栏（第 2 行起）**：状态种类定义，格子底色 = 颜色。`getSpecialStatusesFromSheet()` 回传 `[{name, color}]`（没上色 `color: ''`，仍保留在清单）。
 - **C 栏起**：标记记录，`SPECIAL_STATUS_RECORD_HEADERS` = ID / 场地编号 / 场地名称 / 状态名称 / 使用日期 / 填写人 / 填写日期 / 系统时间戳。B 栏空着当分隔。
+- 「填写人」跟借用一样写 `getCurrentUserDisplayLabel_()`（"姓名 (email)"）。2026-12-01 以前的记录只有 email：`readSpecialStatusForRange` / `readSpecialStatusList` 用 `makeSpecialStatusFillerLabeler_()` 查管理员名单补上姓名（只改回传文字，表格不动）。
 
 ⚠️ **删除标记绝对不能 `deleteRow()`**：同一行的 A 栏定义会一起被删掉。现在用 `getRange(行, 3, 1, 8).deleteCells(SpreadsheetApp.Dimension.ROWS)`。新记录接在记录区最后一笔之后（`lastSpecialStatusRecordRow_()` 看 C 栏），不是 `getLastRow()`——A 栏可能比记录还长。
 
@@ -181,7 +184,7 @@ A2 = Markdown 文字（格子设为纯文本）；B2 = 最后更新时间。B2 �
 
 ## 权限模型
 
-Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.函数名()` 呼叫，访问权限是学校网域 = 全校任何登入的人。每个函数必须属于下面其中一类：
+Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.函数名()` 呼叫，访问权限是 `ANYONE_ANONYMOUS` = 任何拿到网址的人（不用登入）。每个函数必须属于下面其中一类：
 
 | 类别 | 规则 | 函数 |
 |---|---|---|
@@ -267,6 +270,7 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 
 - 函数型事件源：`readRecordsForRange` + `readSpecialStatusForRange` + 假期背景事件（`display: 'background'`，class `holiday-bg`）三者都回来才交给 FullCalendar。单位颜色等 `unitColorReady` Promise。
 - `eventTimeFormat` / `slotLabelFormat` 固定 24 小时制。
+- 借用合并（2026-12-01）：`buildEventsFromRecords()` 按「使用日期 + 活动 + 单位 + 时间（去空格）」分组，每组用第一笔经 `buildOneBookingEvent()` 建事件；多个场地时标题 `[N 个场地] 活动`，`extendedProps.venues` 放全部场地，明细弹窗显示 `#modalVenuesRow`。`.fc-popover-body` 最高 60vh 可卷动。
 - 特殊状态合并（2026-12-01）：`buildAllDayEventsFromSpecialStatus()` 先按「状态 + 日期」把场地合在一起，再按「状态 + 同一组场地」把连续日期连成一个跨天事件（`end` 是最后一天 + 1，FullCalendar 的 end 不含当天）。`extendedProps` 有 `venues`（全部场地文字）、`from` / `to`、`venueText`；明细弹窗用 `setModalLabels()` 把栏位名称换成「场地 / 日期」并藏起「填写日期」行，借用事件再换回来。
 - 版面：`dayMaxEvents: 5` +「还有 N 项」；`height` = `calendarFitHeight()`（屏幕高度 − 日历上方 − 36，最少 560），`windowResize` 和图例出现时（`updateLegendBar()` → `calendarInstance.setOption`）重算。图例一条 `#legendBar`，宽度上限 `--page-max`（1600px）。
 
