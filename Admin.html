@@ -79,29 +79,9 @@
     }
 
     /* 列表操作按钮排成 2×2，避免四个按钮把「活动」栏挤成一字一行 */
-    .row-actions {
-      display: grid;
-      grid-template-columns: repeat(2, auto);
-      gap: 4px;
-      width: max-content;
-    }
-
-    .row-actions .btn {
-      padding: 2px 8px;
-      white-space: nowrap;
-    }
-
     .chk-cell {
       width: 38px;
       text-align: center;
-    }
-
-    .filter-bar-bg {
-      background-color: #eaeef3;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 10px;
-      margin-bottom: 15px;
     }
 
     .status-chip {
@@ -172,19 +152,18 @@
        假期颜色跟三个公众页面一致：格子 #fff59d、表头 #fde047、文字 #854d0e */
     /* 编号 / 名称两栏的宽度：一般屏幕窄一点；宽屏幕放宽，长编号（如 F001(...)）不会被截掉 */
     #matrixCard {
-      --am-c1: 56px;
-      --am-c2: 72px;
+      --am-c1: 120px;
     }
 
     @media (min-width: 1600px) {
       #matrixCard {
-        --am-c1: 96px;
-        --am-c2: 140px;
+        --am-c1: 210px;
       }
     }
 
     .am-wrap {
-      max-height: 72vh;
+      /* 矩阵高度跟着屏幕：大屏幕多显示几行场地（最少 300px） */
+      max-height: max(300px, calc(100vh - 200px));
       overflow: auto;
       border: 1px solid #dee2e6;
       border-radius: 6px;
@@ -200,7 +179,7 @@
       font-size: 12px;
       table-layout: fixed;
       width: 100%;
-      min-width: calc(var(--am-c1) + var(--am-c2) + var(--am-days, 31) * 24px);
+      min-width: calc(var(--am-c1) + var(--am-days, 31) * 24px);
     }
 
     .am-table th,
@@ -245,32 +224,27 @@
       box-sizing: border-box;
       overflow: hidden;
       text-overflow: ellipsis;
-      font-weight: 600;
-      padding: 0 4px !important;
-    }
-
-    .am-sticky-2 {
-      position: sticky;
-      left: var(--am-c1);
-      z-index: 2;
-      background: #fafbfd;
-      box-sizing: border-box;
-      overflow: hidden;
-      text-overflow: ellipsis;
       text-align: left !important;
       padding: 0 6px !important;
-      color: #64748b;
       box-shadow: 2px 0 3px rgba(15, 23, 42, 0.06);
     }
 
-    .am-table thead th.am-sticky-1,
-    .am-table thead th.am-sticky-2 {
+    .am-vcode {
+      font-weight: 600;
+    }
+
+    .am-vname {
+      margin-left: 5px;
+      font-size: 11px;
+      color: #64748b;
+    }
+
+    .am-table thead th.am-sticky-1 {
       z-index: 4;
       background: #f1f5f9;
     }
 
-    .am-table tbody tr:hover td.am-sticky-1,
-    .am-table tbody tr:hover td.am-sticky-2 {
+    .am-table tbody tr:hover td.am-sticky-1 {
       background: #eef3ff;
     }
 
@@ -324,6 +298,91 @@
       font-weight: 700;
       line-height: 1;
       pointer-events: none;
+    }
+
+    /* 格子里的单位编号（颜色由 readableTextOn() 按底色决定深/浅） */
+    .am-unit {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 0 1px;
+      pointer-events: none;
+    }
+
+    /* 每个星期一前面一条粗线 */
+    .am-table .am-week-start {
+      border-left: 2px solid #94a3b8;
+    }
+
+    /* 楼栋分段标题 */
+    .am-group-row td {
+      height: 22px;
+      background: #e2e8f0 !important;
+      border-bottom: 1px solid #cbd5e1;
+    }
+
+    .am-group-label {
+      font-weight: 700;
+      color: #334155;
+      font-size: 12px;
+    }
+
+    .am-group-count {
+      font-weight: 400;
+      color: #64748b;
+      font-size: 11px;
+    }
+
+    /* 搜借用：符合的格子加粗框，其他有借用的变淡 */
+    .am-searching td.am-booked:not(.am-hit) {
+      opacity: 0.25;
+    }
+
+    .am-table td.am-hit {
+      outline: 2px solid #dc2626;
+      outline-offset: -2px;
+    }
+
+    /* 左边表单：已选场地的小标签 */
+    .venue-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 4px 1px 8px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #1e40af;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .venue-chip button {
+      border: 0;
+      background: transparent;
+      color: #1e40af;
+      font-size: 12px;
+      line-height: 1;
+      padding: 2px 4px;
+      border-radius: 999px;
+    }
+
+    .venue-chip button:hover {
+      background: #bfdbfe;
+    }
+
+    #specialStatusDetails > summary {
+      list-style: none;
+    }
+
+    #specialStatusDetails > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    #specialStatusDetails:not([open]) > summary {
+      border-bottom: 0;
     }
 
     .am-status-icon {
@@ -380,14 +439,102 @@
       background: #fff;
     }
 
+    /* 矮屏幕（例如 1366×768 笔电）：标题列和左边表单排紧一点，少卷动 */
+    @media (min-width: 1200px) and (max-height: 820px) {
+      body {
+        padding-top: 8px;
+      }
+
+      #pageHeader {
+        margin-bottom: 8px !important;
+      }
+
+      #pageHeader h2 {
+        font-size: 1.35rem;
+        margin: 0;
+      }
+
+      #pageHeader .input-group > * {
+        padding-top: 2px;
+        padding-bottom: 2px;
+        font-size: 13px;
+      }
+
+      #formCard .card-header {
+        padding-top: 6px;
+        padding-bottom: 6px;
+      }
+
+      #formCard .card-body {
+        padding: 8px 12px;
+      }
+
+      #formCard .card-footer {
+        padding: 6px 12px;
+      }
+
+      #bookingForm .mb-2,
+      #bookingForm .mb-3 {
+        margin-bottom: 6px !important;
+      }
+
+      #bookingForm hr {
+        margin: 8px 0 !important;
+      }
+
+      #bookingForm .form-label {
+        margin-bottom: 2px !important;
+      }
+
+      #moreFields {
+        margin-top: 6px !important;
+      }
+
+      #leftSticky {
+        max-height: calc(100vh - 70px) !important;
+      }
+
+      .am-wrap {
+        max-height: max(300px, calc(100vh - 160px));
+      }
+    }
+
+    /* 宽屏幕：左栏固定 340px（不再随屏幕变宽），多出来的宽度都给矩阵 */
+    @media (min-width: 1400px) {
+      #leftCol {
+        width: 340px;
+      }
+
+      #rightCol {
+        width: calc(100% - 340px);
+      }
+    }
+
+    #specialStatusDetails > .card-body {
+      max-height: 35vh;
+      overflow-y: auto;
+    }
+
     @media (min-width: 1200px) {
-      #formCard {
+      /* 表单 + 特殊状态记录一起固定在画面里；展开记录时表单内容区变矮、在里面卷动 */
+      #leftSticky {
         position: sticky;
         top: 12px;
         /* 页面最上面还有标题列（约 80px），没往下卷的时候底部按钮也要在画面里 */
         max-height: calc(100vh - 100px);
         display: flex;
         flex-direction: column;
+      }
+
+      #formCard {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      #specialStatusDetails {
+        flex: 0 0 auto;
       }
 
       #formCard .card-body {
@@ -407,7 +554,7 @@
 
 <body>
   <div class="container-fluid px-4">
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3" id="pageHeader">
       <h2>🏛️ 场地借用表 · 管理员</h2>
       <div class="d-flex gap-3 flex-wrap">
         <div class="input-group" style="width: 380px;">
@@ -435,134 +582,169 @@
     </div>
 
     <div class="row">
-      <!-- 🗓️ 矩阵模式时左栏变窄（col-xl-3），让右边的矩阵放得下整个月；切换在 setAdminView() -->
-      <div class="col-xl-4 col-lg-5 mb-4" id="leftCol">
+      <!-- 左边：登记表单（借用 / 特殊状态两个分页）。场地和日期通常从右边矩阵点选或拖选带进来 -->
+      <div class="col-xl-3 col-lg-4 mb-4" id="leftCol">
+        <div id="leftSticky">
         <div class="card shadow-sm" id="formCard">
           <div class="card-header bg-primary text-white fw-bold" id="formTitle">新建借用申请</div>
+          <div class="px-3 pt-2 bg-white">
+            <div class="btn-group btn-group-sm w-100" role="group" aria-label="登记类型">
+              <button type="button" class="btn btn-outline-primary fw-bold active" id="modeBookingBtn"
+                onclick="setFormMode('booking')">📝 借用</button>
+              <button type="button" class="btn btn-outline-warning fw-bold" id="modeStatusBtn"
+                onclick="setFormMode('status')">🚧 特殊状态</button>
+            </div>
+          </div>
           <div class="card-body">
             <form id="bookingForm">
               <input type="hidden" id="recordId">
+              <input type="hidden" id="fillDate">
               <!-- ✏️ 整批修改模式的说明（原本几条、日期范围、注意事项），平常隐藏 -->
               <div class="alert alert-warning small py-2 d-none" id="batchEditNote" role="status"></div>
 
-              <div class="mb-3">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                  <label class="form-label fw-bold m-0" id="venueLabel">借用场地 (可多选)</label>
-                  <div class="form-check m-0">
-                    <input class="form-check-input" type="checkbox" id="selectAllVenues"
-                      onclick="toggleSelectAllVenues(this)">
-                    <label class="form-check-label small fw-bold text-primary" for="selectAllVenues"
-                      style="user-select: none;">本组全选</label>
-                  </div>
+              <!-- 📝 借用：要自己填的东西放最上面 -->
+              <div id="bookingFields">
+                <div class="mb-2">
+                  <label class="form-label small fw-bold mb-1" for="event">活动名称</label>
+                  <input type="text" class="form-control form-control-sm" id="event" required>
                 </div>
-                <div class="input-group input-group-sm mb-2">
-                  <span class="input-group-text bg-white text-muted">🔍</span>
-                  <input type="text" id="venueSearchInput" class="form-control" placeholder="输入关键字快捷检索 (如: B1)"
-                    oninput="handleVenueFilterChange()">
-                  <button class="btn btn-outline-secondary" type="button" onclick="clearVenueSearch()">清空</button>
+                <div class="mb-2">
+                  <label class="form-label small fw-bold text-primary mb-1" for="unit">借用单位</label>
+                  <select class="form-select form-select-sm" id="unit" required>
+                    <option value="" disabled selected>正在从《场地编号》载入单位列表...</option>
+                  </select>
                 </div>
-                <div class="d-flex flex-wrap gap-1 mb-2" id="venueBlockGroupFilters"></div>
-                <div class="venue-scroll-zone" id="venueCheckboxContainer">
-                  <div class="text-muted small text-center py-3">正在从《场地编号》加载场地列表...</div>
-                </div>
-              </div>
-
-              <div class="mb-3">
-                <label class="form-label">活动名称</label>
-                <input type="text" class="form-control" id="event" required>
-              </div>
-
-              <div class="mb-3">
-                <label class="form-label fw-bold text-primary">借用单位</label>
-                <select class="form-select" id="unit" required>
-                  <option value="" disabled selected>正在从《场地编号》载入单位列表...</option>
-                </select>
-              </div>
-
-              <div class="mb-3">
-                <label class="form-label">借用时间段 <span class="text-muted small">(24小时制)</span></label>
-                <div class="row g-2">
-                  <div class="col-6">
-                    <div class="input-group">
-                      <span class="input-group-text">开始</span>
-                      <input type="time" class="form-control" id="timeStart" lang="zh-CN" step="60" required>
+                <div class="mb-2">
+                  <label class="form-label small fw-bold mb-1">时间 <span class="text-muted fw-normal">(24小时制)</span></label>
+                  <div class="row g-1">
+                    <div class="col-6">
+                      <input type="time" class="form-control form-control-sm" id="timeStart" lang="zh-CN" step="60"
+                        aria-label="开始时间" required>
                     </div>
-                  </div>
-                  <div class="col-6">
-                    <div class="input-group">
-                      <span class="input-group-text">结束</span>
-                      <input type="time" class="form-control" id="timeEnd" lang="zh-CN" step="60" required>
+                    <div class="col-6">
+                      <input type="time" class="form-control form-control-sm" id="timeEnd" lang="zh-CN" step="60"
+                        aria-label="结束时间" required>
                     </div>
                   </div>
                 </div>
               </div>
-              <div class="mb-3">
-                <label class="form-label">填写人 <span
-                    class="text-muted small fw-normal">(留空则自动带入你的账号姓名+email)</span></label>
-                <input type="text" class="form-control" id="filler" placeholder="留空自动带入你的 Google 账号资料">
+
+              <!-- 🚧 特殊状态：跟借用记录分开储存，只要场地 + 日期 + 状态，不用活动/单位/时间 -->
+              <div id="statusFields" class="d-none">
+                <label class="form-label small fw-bold mb-1" style="color:#b45309;">要标记的状态</label>
+                <div class="d-flex flex-wrap gap-2 mb-1" id="specialStatusChips">
+                  <div class="text-muted small">正在载入...</div>
+                </div>
+                <div class="form-text text-muted mt-0">维修 / 考试场地 / 不外借…只标记场地状态，不建立借用记录，也不会挡住借用。</div>
               </div>
+
+              <hr class="my-3">
+
+              <!-- 场地：平常显示已选的小标签，要手动挑再展开方块 -->
               <div class="mb-3">
-                <label class="form-label text-primary fw-bold">填写日期 <span
-                    class="text-muted small fw-normal">(自动锁定为当天)</span></label>
-                <input type="date" class="form-control bg-light" id="fillDate" readonly tabindex="-1" required>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <label class="form-label small fw-bold m-0" id="venueLabel">场地</label>
+                  <button type="button" class="btn btn-link btn-sm p-0 small" id="venuePickerToggle"
+                    onclick="toggleVenuePicker()">手动选场地 ▾</button>
+                </div>
+                <div class="d-flex flex-wrap gap-1" id="selectedVenueChips"></div>
+                <div class="d-none mt-2" id="venuePicker">
+                  <div class="d-flex justify-content-end mb-1">
+                    <div class="form-check m-0">
+                      <input class="form-check-input" type="checkbox" id="selectAllVenues"
+                        onclick="toggleSelectAllVenues(this)">
+                      <label class="form-check-label small fw-bold text-primary" for="selectAllVenues"
+                        style="user-select: none;">本组全选</label>
+                    </div>
+                  </div>
+                  <div class="input-group input-group-sm mb-2">
+                    <span class="input-group-text bg-white text-muted">🔍</span>
+                    <input type="text" id="venueSearchInput" class="form-control" placeholder="关键字 (如: B1)"
+                      oninput="handleVenueFilterChange()">
+                    <button class="btn btn-outline-secondary" type="button" onclick="clearVenueSearch()">清空</button>
+                  </div>
+                  <div class="d-flex flex-wrap gap-1 mb-2" id="venueBlockGroupFilters"></div>
+                  <div class="venue-scroll-zone" id="venueCheckboxContainer">
+                    <div class="text-muted small text-center py-3">正在从《场地编号》加载场地列表...</div>
+                  </div>
+                </div>
               </div>
-              <div class="mb-3">
-                <label class="form-label text-success fw-bold" id="dateLabel">场地使用日期 (开始)</label>
-                <input type="date" class="form-control" id="useDate" required>
+
+              <!-- 日期：开始 / 结束并排，下面一行摘要 -->
+              <div class="mb-2">
+                <div class="row g-1">
+                  <div class="col-6">
+                    <label class="form-label small fw-bold text-success mb-1" id="dateLabel" for="useDate">开始日期</label>
+                    <input type="date" class="form-control form-control-sm" id="useDate" required>
+                  </div>
+                  <div class="col-6" id="endDateGroup">
+                    <label class="form-label small fw-bold text-danger mb-1" for="endDate">结束日期 <span
+                        class="text-muted fw-normal">(选填)</span></label>
+                    <input type="date" class="form-control form-control-sm" id="endDate">
+                  </div>
+                </div>
+                <div class="small text-muted mt-1" id="dateSummary"></div>
               </div>
-              <div class="mb-4" id="endDateGroup">
-                <label class="form-label text-danger fw-bold">结束日期 (选填，连续借用时填写)</label>
-                <input type="date" class="form-control" id="endDate">
-                <div class="form-text text-muted">※ 若只借一天，此格请留空。</div>
-                <div class="form-check mt-2">
-                  <input class="form-check-input" type="checkbox" id="recurModeCheckbox"
+              <div id="recurGroup">
+                <div class="form-check form-switch small m-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="recurModeCheckbox"
                     onclick="toggleRecurMode(this)">
-                  <label class="form-check-label small fw-bold text-danger" for="recurModeCheckbox"
-                    style="user-select:none;">
-                    🔁 只在特定星期几重复借用 (例如：每周六)
+                  <label class="form-check-label" for="recurModeCheckbox" style="user-select:none;">
+                    🔁 只在特定星期几（例如每周六）
                   </label>
                 </div>
-                <div id="recurWeekdayGroup" class="d-none mt-2">
+                <div id="recurWeekdayGroup" class="d-none mt-1">
                   <div class="d-flex flex-wrap gap-1" id="recurWeekdayButtons"></div>
-                  <div class="form-text text-muted">※ 需同时填写上方「结束日期」，系统只会在选中的星期几生成借用记录，例如"02月01日至03月01日，只勾周六"。</div>
-                </div>
-
-                <!-- 🚧 特殊状态：跟一般借用记录完全独立、分开储存，不用填活动名称/单位/时间，
-                   只需要左边已勾选的场地 + 上面的使用日期(可搭配结束日期/按星期重复) + 这里打勾的状态 -->
-                <div class="mt-3 pt-3 border-top" id="specialStatusGroup">
-                  <label class="form-label fw-bold small mb-1" style="color:#b45309;">
-                    🚧 特殊状态 <span class="text-muted fw-normal">(维修/考试场地/不外借...只标记场地状态，不建立借用记录)</span>
-                  </label>
-                  <div class="d-flex flex-wrap gap-2 mb-2" id="specialStatusChips">
-                    <div class="text-muted small">正在载入...</div>
-                  </div>
-                  <button type="button" class="btn btn-outline-warning btn-sm fw-bold w-100" id="submitSpecialStatusBtn"
-                    onclick="submitSpecialStatus()">🚧 提交特殊状态</button>
-                  <div class="form-text text-muted">※ 用左侧已勾选的场地 + 上方日期设置，点这个按钮单独提交，不会用到活动名称/借用单位/时间段。</div>
+                  <div class="form-text text-muted mt-1">要同时填「结束日期」，只在选中的星期几产生记录。</div>
                 </div>
               </div>
+
+              <details class="mt-3 small" id="moreFields">
+                <summary class="text-muted">更多：填写人</summary>
+                <div class="mt-2">
+                  <input type="text" class="form-control form-control-sm" id="filler" placeholder="留空自动带入你的姓名和 email">
+                </div>
+              </details>
             </form>
           </div>
           <!-- 按钮放在卡片底部（form="bookingForm" 仍属于表单，按 Enter 一样会提交） -->
           <div class="card-footer d-grid gap-2">
             <button type="submit" form="bookingForm" class="btn btn-success" id="submitBtn">提交记录</button>
+            <button type="button" class="btn btn-warning fw-bold d-none" id="submitSpecialStatusBtn"
+              onclick="submitSpecialStatus()">🚧 提交特殊状态</button>
             <button type="button" class="btn btn-secondary" id="cancelBtn" style="display:none;"
               onclick="resetForm()">取消修改</button>
+            <div class="small text-muted text-center">填写日期：<span id="fillDateText"></span>（自动为今天）</div>
           </div>
+        </div>
+
+        <!-- 🚧 特殊状态记录：放在提交按钮下面，平常收起来（单笔也可以在矩阵格子里取消） -->
+        <details class="card shadow-sm mt-2" id="specialStatusDetails">
+          <summary class="card-header bg-warning bg-opacity-25 py-2 fw-bold small">
+            🚧 特殊状态记录 <span class="badge bg-secondary ms-1" id="specialStatusCountNotice"
+              style="font-size: 11px;"></span>
+            <span class="fw-normal text-muted ms-1">（展开 / 收起）</span>
+          </summary>
+          <div class="card-body p-2" id="specialStatusBody">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <div class="form-check small m-0">
+                <input type="checkbox" class="form-check-input" id="selectAllSpecialStatusCheckbox"
+                  onclick="toggleSelectAllSpecialStatus(this)">
+                <label class="form-check-label" for="selectAllSpecialStatusCheckbox">全选</label>
+              </div>
+              <button class="btn btn-danger btn-xs fw-bold d-none" id="batchCancelSpecialStatusBtn"
+                onclick="executeBatchCancelSpecialStatus()">批量取消 (0)</button>
+            </div>
+            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 12px;">
+              <tbody id="specialStatusTableBody"></tbody>
+            </table>
+          </div>
+        </details>
         </div>
       </div>
 
-      <div class="col-xl-8 col-lg-7" id="rightCol">
-        <!-- 🗓️ 右边可以切换「矩阵」（跟矩阵总表一样：每行一个场地、每列一天）或「列表」（一行一条记录） -->
-        <div class="d-flex align-items-center mb-2 gap-2">
-          <div class="btn-group btn-group-sm" role="group" aria-label="切换显示方式">
-            <button type="button" class="btn btn-outline-dark fw-bold" id="viewMatrixBtn"
-              onclick="setAdminView('matrix')">🗓️ 矩阵</button>
-            <button type="button" class="btn btn-outline-dark fw-bold" id="viewListBtn"
-              onclick="setAdminView('list')">📋 列表</button>
-          </div>
-        </div>
-        <div class="card shadow-sm d-none" id="matrixCard">
+      <div class="col-xl-9 col-lg-8" id="rightCol">
+        <div class="card shadow-sm" id="matrixCard">
           <div
             class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -573,21 +755,25 @@
               <button type="button" class="btn btn-outline-light btn-xs" onclick="goMatrixThisMonth()">本月</button>
               <span class="badge bg-secondary" id="matrixStatusNote" style="font-size: 11px;"></span>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <!-- 搜借用：只搜这个月，符合的格子保留、其他有借用的格子变淡 -->
+              <input type="search" id="matrixRecordSearch" class="form-control form-control-sm" style="width:170px;"
+                placeholder="🔍 搜活动 / 单位 / 填写人" oninput="applyMatrixRecordSearch()">
               <select id="matrixBlockFilter" class="form-select form-select-sm" style="width:auto;"
                 onchange="renderAdminMatrix()">
                 <option value="ALL">全部场地</option>
               </select>
-              <input type="text" id="matrixSearchInput" class="form-control form-control-sm" style="width:130px;"
-                placeholder="🔍 场地关键字" oninput="renderAdminMatrix()">
+              <input type="search" id="matrixSearchInput" class="form-control form-control-sm" style="width:120px;"
+                placeholder="场地关键字" oninput="renderAdminMatrix()">
               <button type="button" class="btn btn-outline-light btn-sm" title="重新读取这个月"
                 onclick="loadMatrixMonth()">🔄</button>
             </div>
           </div>
           <div class="card-body p-2">
             <div class="small text-muted mb-2 text-truncate"
-              title="点空格子 = 在左边表单填好这个场地和日期；点有记录的格子 = 查看、修改、删除；按住拖动 = 一次选好多个场地 × 连续几天（也可以直接用来标特殊状态）。蓝框 = 左边表单现在要提交的范围；橙框 = 范围里已经有借用（时段重叠会被系统拦下）。">
+              title="点空格子 = 在左边表单填好这个场地和日期；点有记录的格子 = 查看、修改、删除、删除整批；按住拖动 = 一次选好多个场地 × 连续几天（借用和特殊状态都可以用）。蓝框 = 左边表单现在要提交的范围；橙框 = 范围里已经有借用（时段重叠会被系统拦下）。">
               👆 <b>点格子</b> 填表 / 看明细 · <b>按住拖动</b> 选多个场地 × 多天
+              · 格子里的数字 = 单位编号，<span class="am-badge">2</span> = 有几笔不同单位
               · <span class="am-legend"></span>要提交的范围
               · <span class="am-legend am-legend-warn"></span>已有借用
             </div>
@@ -606,172 +792,9 @@
             </div>
           </div>
         </div>
-        <div class="card shadow-sm" id="listCard">
-          <div
-            class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
-            <div class="d-flex align-items-center">
-              <span class="fw-bold">借用记录列表</span>
-              <span class="badge bg-secondary ms-2" id="tableCountNotice" style="font-size: 11px;"></span>
-            </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-              <!-- ⚡ 资料范围：预设只读最近的记录（3 个月前那个月起，含未来），年份越积越多也不会越来越慢；
-                   要查更早的记录再切换成"最近 12 个月"或"全部" -->
-              <label class="small text-white-50 fw-bold m-0 text-nowrap" for="dataRangeSelect">资料范围</label>
-              <select id="dataRangeSelect" class="form-select form-select-sm" style="width:auto;"
-                onchange="loadData()">
-                <option value="recent" selected>近期（3 个月前起）</option>
-                <option value="year">最近 12 个月起</option>
-                <option value="all">全部记录（较慢）</option>
-              </select>
-              <!-- 🆕 每页显示笔数：一次最多渲染这么多行，超过就分页，避免记录一多网页就卡 -->
-              <label class="small text-white-50 fw-bold m-0 text-nowrap" for="pageSizeSelect">每页显示</label>
-              <select id="pageSizeSelect" class="form-select form-select-sm" style="width:auto;"
-                onchange="changePageSize(this.value)">
-                <option value="8">8 条</option>
-                <option value="16">16 条</option>
-                <option value="32">32 条</option>
-              </select>
-              <button class="btn btn-danger btn-sm fw-bold d-none" id="batchDeleteBtn"
-                onclick="executeBatchDelete()">批量删除 (0)</button>
-            </div>
-          </div>
-          <div class="card-body">
-            <div class="row g-2 filter-bar-bg">
-              <div class="col-md-5">
-                <div class="input-group input-group-sm">
-                  <span class="input-group-text bg-white text-muted">🔍</span>
-                  <input type="text" id="tableSearchInput" class="form-control" placeholder="搜索活动名称 / 借用单位 / 填写人..."
-                    oninput="handleTableFilterChange()">
-                </div>
-              </div>
-              <div class="col-md-4">
-                <select id="tableVenueFilter" class="form-select form-select-sm" onchange="handleTableFilterChange()">
-                  <option value="">🏛️ 查看所有场地</option>
-                </select>
-              </div>
-              <div class="col-md-3">
-                <div class="input-group input-group-sm">
-                  <input type="date" id="tableDateFilter" class="form-control" onchange="handleTableFilterChange()">
-                  <button class="btn btn-secondary btn-sm" type="button" onclick="clearTableFilters()">重置</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="table-responsive">
-              <table class="table table-hover align-middle" style="font-size: 14px;">
-                <thead class="table-light">
-                  <tr>
-                    <th class="chk-cell"><input type="checkbox" class="form-check-input" id="selectAllCheckbox"
-                        onclick="toggleSelectAll(this)"></th>
-                    <th>使用日期</th>
-                    <th>场地</th>
-                    <th style="min-width: 6em;">活动</th>
-                    <th>单位</th>
-                    <th>时间</th>
-                    <th>填写人</th>
-                    <th>填写日期</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody id="tableBody"></tbody>
-              </table>
-            </div>
-
-            <!-- 🆕 分页控制：只有超过一页时才显示 -->
-            <div class="d-flex justify-content-center align-items-center gap-3 mt-2 d-none" id="paginationControls">
-              <button class="btn btn-sm btn-outline-secondary" id="prevPageBtn" onclick="changePage(-1)">‹ 上一页</button>
-              <span class="small fw-bold text-muted" id="pageIndicator">第 1 / 1 页</span>
-              <button class="btn btn-sm btn-outline-secondary" id="nextPageBtn" onclick="changePage(1)">下一页 ›</button>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
-    <!-- 🚧 特殊状态记录：跟上面的一般借用记录分开管理，维修/考试结束了可以在这里直接取消状态 -->
-    <div class="row mt-3">
-      <div class="col-12">
-        <div class="card shadow-sm">
-          <div
-            class="card-header bg-warning bg-opacity-25 d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
-            <div class="d-flex align-items-center">
-              <span class="fw-bold">🚧 特殊状态记录</span>
-              <span class="badge bg-secondary ms-2" id="specialStatusCountNotice" style="font-size: 11px;"></span>
-            </div>
-            <button class="btn btn-danger btn-sm fw-bold d-none" id="batchCancelSpecialStatusBtn"
-              onclick="executeBatchCancelSpecialStatus()">批量取消 (0)</button>
-          </div>
-          <div class="card-body">
-            <div class="table-responsive">
-              <table class="table table-hover align-middle" style="font-size: 13px;">
-                <thead class="table-light">
-                  <tr>
-                    <th class="chk-cell"><input type="checkbox" class="form-check-input"
-                        id="selectAllSpecialStatusCheckbox" onclick="toggleSelectAllSpecialStatus(this)"></th>
-                    <th>使用日期</th>
-                    <th>场地</th>
-                    <th>状态</th>
-                    <th>设置人</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody id="specialStatusTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 📢 矩阵总表公告栏：内容实际存在《公告栏》工作表 A2 格，这里只是给管理员一个
-         大文本框方便编辑（不用再挤在 Google Sheets 小格子里打字）。内容格式是 Markdown，
-         保存走 saveAnnouncementContent()，一样是写回同一张表，不需要重新部署，矩阵总表
-         最多 5 分钟内会自动跟上最新内容。右侧预览用 marked.js 把 Markdown 转成 HTML，
-         跟矩阵总表实际显示效果一致；Markdown 表达不出来的样式（例如彩色文字）
-         也可以直接夹一段原生 HTML，marked 会原样保留。 -->
-    <div class="row mt-3">
-      <div class="col-12">
-        <div class="card shadow-sm">
-          <div
-            class="card-header bg-info bg-opacity-25 d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
-            <div class="d-flex align-items-center">
-              <span class="fw-bold">📢 矩阵总表公告栏 · 其他公告</span>
-              <span class="text-secondary ms-2" id="announcementEditorUpdatedNote" style="font-size: 12px;"></span>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-              <button class="btn btn-outline-secondary btn-sm" type="button" onclick="reloadAnnouncementEditor()">🔄
-                重新载入</button>
-              <button class="btn btn-primary btn-sm fw-bold" type="button" onclick="saveAnnouncementEditor()">💾
-                保存公告</button>
-            </div>
-          </div>
-          <div class="card-body">
-            <div class="alert alert-light border small py-2 mb-3">
-              🎭 公告栏上半部的「活动预告」是系统按大讲堂 / 大礼堂 / 伯才堂的借用记录<b>自动生成</b>的，不用在这里写。
-              这里写的内容会显示在活动预告<b>下方</b>（标题「📝 其他公告」）；留空就只显示活动预告。
-            </div>
-            <div class="row g-3">
-              <div class="col-lg-6">
-                <label class="form-label small text-secondary mb-1">Markdown 内容（支持 <code>#</code>~<code>####</code>
-                    标题、<code>**粗体**</code>、<code>*斜体*</code>、<code>- 条列</code>、<code>[链接](网址)</code>
-                    等常见语法；也可以直接夹一段原生 HTML，例如 <code>&lt;span
-                      style="color:..."&gt;</code>，marked 会原样保留）</label>
-                <textarea class="form-control" id="announcementMarkdownInput" rows="12"
-                  style="font-family: Consolas, 'Courier New', monospace; font-size: 13px;"
-                  oninput="updateAnnouncementPreview()" placeholder="# 公告标题&#10;&#10;公告内容..."></textarea>
-              </div>
-              <div class="col-lg-6">
-                <label class="form-label small text-secondary mb-1">预览</label>
-                <div id="announcementPreviewBox"
-                  style="border:1px solid #dee2e6; border-radius:8px; padding:14px 16px; min-height: 260px; max-height: 320px; overflow-y:auto; background:#fff;">
-                </div>
-              </div>
-            </div>
-            <div class="small text-secondary mt-2" id="announcementEditorStatus"></div>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
 
   <!-- 🗓️ 矩阵模式：点有记录的格子弹出这一格的明细（内容由 openMatrixCellModal() 用 DOM 建立） -->
@@ -801,12 +824,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <!-- 📢 公告栏编辑区的右侧预览要跟矩阵总表的实际渲染效果一致，所以也用同一份 marked.js
-       把 Markdown 转成 HTML（marked 预设允许内文直接夹带原生 HTML 标签，所以偶尔想用
-       Markdown 表达不出来的样式，直接写一段 HTML 也一样有效） -->
-  <script src="https://cdn.jsdelivr.net/npm/marked@18.0.13/lib/marked.umd.js"></script>
   <script>
-    let rawData = [];
     let venueOptions = [];
     let globalSelectedVenues = new Set();
     let activeBlockFilter = 'ALL';
@@ -841,13 +859,6 @@
     // ✏️ 整批修改模式：{ timestamp, ids }。用同一个「系统时间戳」认出同一次提交的整批记录，
     // 保存时由后端整批取代（内容、场地、日期范围、星期几都能改）
     let batchEdit = null;
-    let currentPage = 1; // 🆕 分页：借用记录列表当前显示第几页
-    let pageSize = 8; // 🆕 分页：每页显示笔数，使用者可在 8 / 16 / 32 之间选择（依屏幕大小自行调整）
-    // 🛡️ 勾选状态改用独立集合记录，不再单纯依赖 DOM 上打勾的 checkbox：
-    // 分页后每次翻页 renderTable 都会重建 tbody，原本"哪个 checkbox 被打勾"这种纯 DOM 状态会被整个刷掉，
-    // 导致"批量删除""🔗同批"这类功能只对「当前这一页」有效、看起来像是被"每页显示"笔数所左右。
-    // 这个集合存的是记录 ID，跨页/跨筛选/跨分页大小切换都不会丢，渲染每一行时会照这个集合去决定 checkbox 打勾与否。
-    let selectedRecordIds = new Set();
     let recurSelectedWeekdays = new Set(); // 🆕 按星期重复：记录当前勾选的星期几 (0=周日...6=周六，对齐 JS Date.getDay())
     const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
@@ -948,7 +959,7 @@
     function beginWrite(loadingMsg) {
       if (writeInFlight) return false;
       writeInFlight = true;
-      ['submitBtn', 'submitSpecialStatusBtn', 'batchDeleteBtn', 'batchCancelSpecialStatusBtn'].forEach(id => {
+      ['submitBtn', 'submitSpecialStatusBtn', 'batchCancelSpecialStatusBtn'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.disabled = true;
       });
@@ -958,7 +969,7 @@
 
     function endWrite() {
       writeInFlight = false;
-      ['submitBtn', 'submitSpecialStatusBtn', 'batchDeleteBtn', 'batchCancelSpecialStatusBtn'].forEach(id => {
+      ['submitBtn', 'submitSpecialStatusBtn', 'batchCancelSpecialStatusBtn'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.disabled = false;
       });
@@ -1013,86 +1024,14 @@
         .getWebAppUrl();
 
       document.getElementById('fillDate').value = localTodayIso();
+      document.getElementById('fillDateText').textContent = localTodayIso();
       loadVenueDropdown();
       loadUnitDropdown();
       loadSpecialStatusTypes();
       loadSpecialStatusList();
-      loadAnnouncementEditor();
       loadMatrixConfig();
-      let savedView = 'matrix';
-      try {
-        savedView = localStorage.getItem('adminView') || 'matrix';
-      } catch (e) {}
-      setAdminView(savedView);
+      applyFormModeUI();
     });
-
-    // 📢 矩阵总表公告栏：内容实际存在《公告栏》工作表 A2 格（跟 Table.html 读取的是
-    // 同一份），这里只是提供一个大文本框方便管理员编辑，不用再挤在 Google Sheets
-    // 小格子里打字。保存/载入都直接对同一格做，不涉及其他任何栏位。
-    let announcementLoadedValue = ''; // 最后一次从后端载入/保存的内容，用来判断有没有未保存的修改
-    let announcementSaving = false;
-
-    // 「🔄 重新载入」按钮：有还没保存的修改时先确认，避免一按就把正在写的内容丢掉
-    function reloadAnnouncementEditor() {
-      const current = document.getElementById('announcementMarkdownInput').value;
-      if (current !== announcementLoadedValue &&
-        !confirm('公告内容有还没保存的修改，重新载入会丢掉这些修改。确定要重新载入吗？')) {
-        return;
-      }
-      loadAnnouncementEditor();
-    }
-
-    function loadAnnouncementEditor() {
-      const statusEl = document.getElementById('announcementEditorStatus');
-      statusEl.textContent = '正在载入目前的公告内容...';
-      google.script.run
-        .withSuccessHandler(function (data) {
-          const markdown = (data && data.markdown) ? data.markdown : '';
-          announcementLoadedValue = markdown;
-          document.getElementById('announcementMarkdownInput').value = markdown;
-          updateAnnouncementPreview();
-          document.getElementById('announcementEditorUpdatedNote').textContent =
-            (data && data.updated) ? ('最后更新于 ' + data.updated) : '';
-          statusEl.textContent = (data && data.error) ? ('⚠️ ' + data.error) : '';
-        })
-        .withFailureHandler(function (err) {
-          statusEl.textContent = '⚠️ 载入失败：' + formatOpError(err);
-        })
-        .getAnnouncementContent();
-    }
-
-    // 预览用 marked.js 把管理员打的 Markdown 转成 HTML 再显示——跟矩阵总表
-    // 实际显示时的转换方式完全一样，这里看到的效果就是矩阵总表会看到的效果。
-    // marked 预设允许内文直接夹带原生 HTML 标签通过，所以效果上跟"信任的 HTML"是同一回事，
-    // 只是这张工作表本来就只有信任的管理员能编辑，风险等级没变
-    function updateAnnouncementPreview() {
-      const markdown = document.getElementById('announcementMarkdownInput').value;
-      document.getElementById('announcementPreviewBox').innerHTML = (markdown && markdown.trim())
-        ? marked.parse(markdown)
-        : '<span class="text-secondary">（内容是空的，矩阵总表公告栏只会显示活动预告）</span>';
-    }
-
-    function saveAnnouncementEditor() {
-      if (announcementSaving) return;
-      const markdown = document.getElementById('announcementMarkdownInput').value;
-      const statusEl = document.getElementById('announcementEditorStatus');
-      statusEl.textContent = '正在保存...';
-      announcementSaving = true;
-      google.script.run
-        .withSuccessHandler(function (result) {
-          announcementSaving = false;
-          announcementLoadedValue = markdown;
-          statusEl.textContent = '✅ 已保存';
-          showToast('✅ 公告已保存，矩阵总表最多 5 分钟内会更新');
-          document.getElementById('announcementEditorUpdatedNote').textContent =
-            (result && result.updated) ? ('最后更新于 ' + result.updated) : '';
-        })
-        .withFailureHandler(function (err) {
-          announcementSaving = false;
-          statusEl.textContent = '⚠️ 保存失败：' + formatOpError(err);
-        })
-        .saveAnnouncementContent(markdown);
-    }
 
     // 🚧 特殊状态：跟一般借用记录（venueOptions/globalSelectedVenues 共用左侧场地勾选）分开的独立小流程
     let specialStatusTypes = []; // [{name, color}]，来自《特殊状态》表 A 列的手动列出+上色
@@ -1224,7 +1163,7 @@
       document.getElementById('selectAllSpecialStatusCheckbox').checked = false;
       document.getElementById('selectAllSpecialStatusCheckbox').indeterminate = false;
       if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-muted text-center py-3">目前没有任何特殊状态标记</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" class="text-muted text-center py-3">目前没有任何特殊状态标记</td></tr>';
         updateBatchCancelSpecialStatusButtonState();
         return;
       }
@@ -1235,11 +1174,9 @@
         const tr = document.createElement('tr');
         tr.innerHTML = `
         <td class="chk-cell"><input type="checkbox" class="form-check-input special-status-row-checkbox" value="${escapeHtml(item.id)}"></td>
-        <td>${escapeHtml(item.date)}</td>
-        <td>${escapeHtml(item.venueCode)}${item.venueName ? ' (' + escapeHtml(item.venueName) + ')' : ''}</td>
-        <td><span class="fw-bold" style="color:#b45309;">${escapeHtml(item.status)}</span></td>
-        <td class="text-muted small">${escapeHtml(item.filler)}</td>
-        <td><button type="button" class="btn btn-outline-danger btn-xs">取消状态</button></td>`;
+        <td>${escapeHtml(item.date)}<br><span class="text-muted">${escapeHtml(item.venueCode)}${item.venueName ? ' ' + escapeHtml(item.venueName) : ''}</span></td>
+        <td title="设置人：${escapeHtml(item.filler)}"><span class="fw-bold" style="color:#b45309;">${escapeHtml(item.status)}</span></td>
+        <td class="text-end"><button type="button" class="btn btn-outline-danger btn-xs" title="取消这个状态">✕</button></td>`;
         tr.querySelector('.special-status-row-checkbox').addEventListener('click', handleSpecialStatusRowCheckboxClick);
         tr.querySelector('button').addEventListener('click', () => deleteSpecialStatus(item.id));
         tbody.appendChild(tr);
@@ -1341,19 +1278,6 @@
       google.script.run
         .withSuccessHandler(function (venues) {
           venueOptions = venues || [];
-          const tableVenueFilter = document.getElementById('tableVenueFilter');
-          tableVenueFilter.innerHTML = '<option value="">🏛️ 查看所有场地</option>';
-
-          venueOptions.forEach(v => {
-            const code = String(v.code || '').trim();
-            if (code) {
-              const option = document.createElement('option');
-              option.value = code;
-              option.textContent = v.name && v.name !== code ? `${code} - ${v.name}` : code;
-              tableVenueFilter.appendChild(option);
-            }
-          });
-
           const filterContainer = document.getElementById('venueBlockGroupFilters');
           filterContainer.innerHTML =
             '<button type="button" class="btn btn-outline-primary btn-xs active" id="btnBlock_ALL" onclick="handleBlockFilterChange(\'ALL\')">全部</button>';
@@ -1364,9 +1288,9 @@
           });
 
           renderVenueGridTiles();
-          loadData();
+          showLoading(false);
           buildMatrixBlockFilter();
-          if (adminView === 'matrix') loadMatrixMonth();
+          loadMatrixMonth();
         })
         .withFailureHandler(function (err) {
           document.getElementById('venueCheckboxContainer').innerHTML =
@@ -1503,242 +1427,16 @@
       });
     }
 
-    function loadData() {
-      showLoading(true, "正在读取现有借用记录...");
-      hidePageError();
-      const range = document.getElementById('dataRangeSelect').value || 'recent';
-      google.script.run
-        .withSuccessHandler(function (data) {
-          data = data || [];
-          rawData = data;
-          // 🛡️ 数据重新整份拉回来了（新增/修改/删除之后都会走这），把 selectedRecordIds 里
-          // 已经不存在的 ID 清掉，避免残留指向已删除记录的勾选
-          const stillExistingIds = new Set(data.map(item => item.ID));
-          selectedRecordIds.forEach(id => {
-            if (!stillExistingIds.has(id)) selectedRecordIds.delete(id);
-          });
-          renderTable(data);
-          showLoading(false);
-          // 🗓️ 新增/修改/删除之后都会走这里，矩阵也跟着重新读取这个月（不显示遮罩）
-          if (matrixLoaded) loadMatrixMonth(true);
-        })
-        .withFailureHandler(function (err) {
-          showPageError('⚠️ 借用记录载入失败：' + formatOpError(err), loadData);
-        })
-        .readRecordsForAdmin(range);
-    }
-
-    function renderTable(data) {
-      const tbody = document.getElementById('tableBody');
-      tbody.innerHTML = '';
-
-      const searchTxt = document.getElementById('tableSearchInput').value.trim().toLowerCase();
-      const venueFilter = document.getElementById('tableVenueFilter').value;
-      const dateFilter = document.getElementById('tableDateFilter').value;
-      const currentEditingId = document.getElementById('recordId').value;
-
-      const filteredData = [...data].reverse().filter(item => {
-        const matchesSearch = searchTxt === '' ||
-          String(item.活动 || '').toLowerCase().includes(searchTxt) ||
-          String(item.单位 || '').toLowerCase().includes(searchTxt) ||
-          String(item.填写人 || '').toLowerCase().includes(searchTxt);
-        const matchesVenue = venueFilter === '' || String(item.场地 || '').trim() === venueFilter;
-        const matchesDate = dateFilter === '' || String(item.使用日期 || '') === dateFilter;
-        return matchesSearch && matchesVenue && matchesDate;
-      });
-
-      // 🆕 分页：先按筛选结果算出总页数，把 currentPage 夹在合理范围内（例如筛选后数据变少，
-      // 原本停留的页码可能已经不存在了），再从筛选结果里切出当前页要显示的那一小段
-      const totalPages = Math.max(1, Math.ceil(filteredData.length / pageSize));
-      if (currentPage > totalPages) currentPage = totalPages;
-      if (currentPage < 1) currentPage = 1;
-      const pageStart = (currentPage - 1) * pageSize;
-      const pageData = filteredData.slice(pageStart, pageStart + pageSize);
-
-      document.getElementById('tableCountNotice').innerText =
-        filteredData.length === 0 ? `总计 ${data.length} 条` :
-        `显示 ${pageStart + 1}-${Math.min(pageStart + pageSize, filteredData.length)} 条 / 筛选出 ${filteredData.length} 条 / 总计 ${data.length} 条`;
-
-      // 分页控制：只有超过一页时才显示，并同步「上一页/下一页」按钮的可用状态
-      const paginationEl = document.getElementById('paginationControls');
-      if (totalPages > 1) {
-        paginationEl.classList.remove('d-none');
-        document.getElementById('pageIndicator').innerText = `第 ${currentPage} / ${totalPages} 页`;
-        document.getElementById('prevPageBtn').disabled = (currentPage <= 1);
-        document.getElementById('nextPageBtn').disabled = (currentPage >= totalPages);
-      } else {
-        paginationEl.classList.add('d-none');
-      }
-
-      if (filteredData.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" class="text-center text-muted py-3">没有找到符合筛选条件的借用记录</td></tr>`;
-        const masterEl = document.getElementById('selectAllCheckbox');
-        masterEl.checked = false;
-        masterEl.indeterminate = false;
-        updateBatchDeleteButtonState();
-        return;
-      }
-
-      pageData.forEach(item => {
-        let useD = item.使用日期 || '-';
-        let fillD = item.填写日期 || '-';
-        let rawVenue = item.场地;
-        let matchedVenue = venueOptions.find(v => v.code === rawVenue || v.name === rawVenue);
-        let venueDisplay = matchedVenue ? (matchedVenue.name && matchedVenue.name !== matchedVenue.code ?
-          `${matchedVenue.code} (${matchedVenue.name})` : matchedVenue.code) : rawVenue;
-
-        const isRowEditing = currentEditingId === item.ID;
-        const trElement = document.createElement('tr');
-        if (isRowEditing) trElement.className = 'table-warning fw-bold border-2 border-warning';
-
-        // 🛡️ checkbox 是否打勾看 selectedRecordIds 这个跨页集合，不是每次重新归零
-        const isChecked = selectedRecordIds.has(item.ID);
-        trElement.innerHTML = `
-        <td class="chk-cell"><input type="checkbox" class="form-check-input row-checkbox" value="${escapeHtml(item.ID)}" ${isChecked ? 'checked' : ''}></td>
-        <td class="text-success fw-bold">${escapeHtml(useD)}</td>
-        <td><span class="badge bg-info text-dark">${escapeHtml(venueDisplay)}</span></td>
-        <td><strong>${escapeHtml(item.活动)}</strong></td>
-        <td>${escapeHtml(item.单位)}</td>
-        <td>${escapeHtml(item.时间)}</td>
-        <td>${escapeHtml(item.填写人) || '无'}</td>
-        <td class="text-primary">${escapeHtml(fillD)}</td>
-        <td>
-          <div class="row-actions">
-            <button type="button" class="btn btn-sm btn-warning act-edit">编辑</button>
-            <button type="button" class="btn btn-sm btn-outline-warning act-batch-edit" title="一次修改同一次提交的整批记录：内容、场地、日期范围、星期几都可以改">整批编辑</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary act-batch" title="勾选同一次提交的所有记录，方便整批删除/重建">🔗同批</button>
-            <button type="button" class="btn btn-sm btn-danger act-delete">删除</button>
-          </div>
-        </td>
-      `;
-        // 🛡️ 用 addEventListener 绑定，不把记录 ID / 时间戳拼进 onclick 字符串
-        const cb = trElement.querySelector('.row-checkbox');
-        cb.addEventListener('click', () => handleRowCheckboxClick(cb));
-        trElement.querySelector('.act-edit').addEventListener('click', () => editRow(item.ID));
-        trElement.querySelector('.act-batch').addEventListener('click', () => selectSameBatch(item.系统时间戳));
-        trElement.querySelector('.act-batch-edit').addEventListener('click', () => startBatchEdit(item.系统时间戳));
-        trElement.querySelector('.act-delete').addEventListener('click', () => deleteRow(item.ID));
-        tbody.appendChild(trElement);
-      });
-
-      // 🛡️ 全选框的勾选/中间态要照「当前这一页」的勾选情况来算，但 selectedRecordIds 本身是跨页的，
-      // 所以批量删除按钮上的笔数用 selectedRecordIds.size（真正会被删除的笔数），不是这一页打勾的数量
-      const pageIds = pageData.map(item => item.ID);
-      const pageCheckedCount = pageIds.filter(id => selectedRecordIds.has(id)).length;
-      const masterEl = document.getElementById('selectAllCheckbox');
-      masterEl.checked = (pageIds.length > 0 && pageCheckedCount === pageIds.length);
-      masterEl.indeterminate = (pageCheckedCount > 0 && pageCheckedCount < pageIds.length);
-      updateBatchDeleteButtonState();
-    }
-
-    function handleTableFilterChange() {
-      currentPage = 1;
-      renderTable(rawData);
-    } // 筛选条件变了，从第一页重新看起
-    function clearTableFilters() {
-      document.getElementById('tableSearchInput').value = '';
-      document.getElementById('tableVenueFilter').value = '';
-      document.getElementById('tableDateFilter').value = '';
-      currentPage = 1;
-      renderTable(rawData);
-    }
-
-    // 🆕 分页：上一页/下一页（renderTable 里会把 currentPage 夹在合理范围内，这里不用自己判断边界）
-    function changePage(delta) {
-      currentPage += delta;
-      renderTable(rawData);
-    }
-
-    // 🆕 分页：切换每页显示笔数（8 / 16 / 32），切换后重新从第一页看起，避免页码对不上
-    function changePageSize(newSize) {
-      pageSize = Number(newSize) || 8;
-      currentPage = 1;
-      renderTable(rawData);
-    }
-
-    // 🛡️ 全选/取消全选目前只作用在「当前这一页」显示的记录上（符合大部分人对分页表格
-    // "全选"的直觉），但打勾结果写进 selectedRecordIds，翻页后不会被清掉
-    function toggleSelectAll(masterCanvas) {
-      const checkboxes = document.querySelectorAll('.row-checkbox');
-      checkboxes.forEach(cb => {
-        cb.checked = masterCanvas.checked;
-        if (masterCanvas.checked) selectedRecordIds.add(cb.value);
-        else selectedRecordIds.delete(cb.value);
-      });
-      masterCanvas.indeterminate = false;
-      updateBatchDeleteButtonState();
-    }
-
-    // 🛡️ checkbox 参数是被点击的那一个 <input>，用它的勾选状态去更新跨页的 selectedRecordIds，
-    // 而不是每次都用「当前页面上还剩几个 DOM checkbox」去反推——那样只要一翻页就会全部漏算
-    function handleRowCheckboxClick(checkbox) {
-      if (checkbox) {
-        if (checkbox.checked) selectedRecordIds.add(checkbox.value);
-        else selectedRecordIds.delete(checkbox.value);
-      }
-      const checkboxes = document.querySelectorAll('.row-checkbox');
-      const totalCount = checkboxes.length;
-      const checkedCount = Array.from(checkboxes).filter(cb => selectedRecordIds.has(cb.value)).length;
-      const master = document.getElementById('selectAllCheckbox');
-      master.checked = (totalCount > 0 && totalCount === checkedCount);
-      master.indeterminate = (checkedCount > 0 && checkedCount < totalCount);
-      updateBatchDeleteButtonState();
-    }
-
-    // 🛡️ 按钮上显示的笔数、真正会被删除的笔数，都以 selectedRecordIds 这个跨页集合为准
-    function updateBatchDeleteButtonState() {
-      const count = selectedRecordIds.size;
-      const btn = document.getElementById('batchDeleteBtn');
-      if (count > 0) {
-        btn.classList.remove('d-none');
-        btn.innerText = `批量删除 (${count})`;
-      } else {
-        btn.classList.add('d-none');
-      }
-    }
-
-    // ==========================================
-    // 🛡️ 核心防呆升级：强制数字验证批量删除
-    // ==========================================
-    function executeBatchDelete() {
-      // 🛡️ 直接用跨页的 selectedRecordIds，确保勾选分布在不同分页时也能整批删除，
-      // 而不是只删掉「刚好还显示在当前这一页」的那一小部分
-      const selectedIds = Array.from(selectedRecordIds);
-      const count = selectedIds.length;
-      if (count === 0) return;
-
-      // 采用原生高阻力 prompt，要求管理员手动输入当前欲删除的具体数量
-      const confirmInput = prompt(
-        `⚠️ 危险操作警示！\n\n您即将物理擦除 ${count} 条场地借用记录，此操作不可撤销！\n\n【防呆验证】：请在下方输入数字 ${count} 以确认执行删除：`);
-
-      // 如果用户按了取消，或者直接关掉弹窗
-      if (confirmInput === null) return;
-
-      // 如果数字打错（防乱敲键盘）
-      if (confirmInput.trim() !== String(count)) {
-        alert(`❌ 安全拦截：您输入的数字不匹配，批量删除指令已自动取消。`);
-        return;
-      }
-
-      if (!beginWrite(`验证通过！正在服务器中擦除 ${count} 条记录，请稍候...`)) return;
-      google.script.run
-        .withSuccessHandler(function (res) {
-          endWrite();
-          selectedRecordIds.clear();
-          afterRecordsDeleted(selectedIds, res);
-        })
-        .withFailureHandler(function (err) {
-          endWrite();
-          alert(formatOpError(err));
-        })
-        .batchDeleteRecords(selectedIds, monthHintsForIds(selectedIds));
+    // 写入成功后：重新读取矩阵这个月（不显示遮罩，画面照样可以看）
+    function refreshAfterWrite() {
+      loadMatrixMonth(true);
     }
 
     // 要删除/修改的记录大概在哪几个月份表，带给后端当提示（找不到时后端会自动扫描全部）
     function monthHintsForIds(ids) {
       const idSet = new Set(ids);
       const months = new Set();
-      rawData.concat(matrixRecords).forEach(item => {
+      matrixRecords.forEach(item => {
         if (idSet.has(item.ID)) {
           const mk = recordMonthKey(item);
           if (mk) months.add(mk);
@@ -1759,37 +1457,58 @@
       } else {
         showToast(`🗑️ 已删除 ${deletedCount} 条记录`);
       }
-      loadData();
+      refreshAfterWrite();
     }
 
-    // 🔗 批次关联：同一次提交（连续多天 / 多场地）会共享完全相同的"系统时间戳"，
-    // 借这个天然的分组线索，一键勾选同一批的所有记录，方便整批删除或重建。
-    // 🛡️ 直接对着 rawData（全部数据）找同批记录、写进 selectedRecordIds，不再依赖
-    // 「当前页面刚好渲染出哪些 checkbox」——批次笔数如果超过一页，之前只会勾到当前页那几笔，
-    // 勾选结果看起来就像被「每页显示」笔数卡住，其实是漏勾了其他页的记录。
-    function selectSameBatch(timestamp) {
+    // 🗑️ 删除整批：同一次提交的记录共享同一个系统时间戳。整批可能跨月、超出矩阵这个月，所以先向后端读出整批
+    function deleteWholeBatch(timestamp) {
       if (!timestamp) {
         alert('该记录没有系统时间戳，无法识别所属批次。');
         return;
       }
-      // 先清空筛选条件，确保同批次里被筛选条件挡住、暂未显示的记录也能一并勾选到
-      clearTableFilters();
-      let matchedCount = 0;
-      rawData.forEach(item => {
-        if (item.系统时间戳 === timestamp) {
-          selectedRecordIds.add(item.ID);
-          matchedCount++;
-        }
-      });
-      renderTable(rawData); // 重新渲染，让目前这一页的 checkbox 打勾状态同步反映最新的 selectedRecordIds
-      if (matchedCount > 0) {
-        alert(`已自动勾选同一次提交的 ${matchedCount} 条记录（可能分布在不同分页，切换分页也不会取消勾选），可以直接执行"批量删除"。`);
-      }
+      if (writeInFlight) return;
+      showLoading(true, "正在读取这一批记录...");
+      google.script.run
+        .withSuccessHandler(function (list) {
+          showLoading(false);
+          if (!list || list.length === 0) {
+            alert('找不到这一批记录，可能已经被删除。');
+            refreshAfterWrite();
+            return;
+          }
+          const dates = Array.from(new Set(list.map(r => r.使用日期).filter(Boolean))).sort();
+          const venues = Array.from(new Set(list.map(r => String(r.场地 || '').trim())));
+          const range = dates.length > 1 ? `${dates[0]} 至 ${dates[dates.length - 1]}` : (dates[0] || '');
+          if (!confirm(`确定要删除整批吗？\n\n「${list[0].活动 || ''}」（${list[0].单位 || ''}）\n` +
+              `共 ${list.length} 条：${range}，场地 ${venues.join('、')}\n\n删除的记录会存进回收站。`)) return;
+          const ids = list.map(r => r.ID);
+          const months = Array.from(new Set(list.map(recordMonthKey).filter(Boolean)));
+          if (!beginWrite("正在删除整批...")) return;
+          google.script.run
+            .withSuccessHandler(function (res) {
+              endWrite();
+              afterRecordsDeleted(ids, res);
+            })
+            .withFailureHandler(function (err) {
+              endWrite();
+              alert(formatOpError(err));
+            })
+            .batchDeleteRecords(ids, months);
+        })
+        .withFailureHandler(function (err) {
+          showLoading(false);
+          alert(formatOpError(err));
+        })
+        .readBatch(timestamp);
     }
 
     document.getElementById('bookingForm').addEventListener('submit', function (e) {
       e.preventDefault();
       if (writeInFlight) return; // 🛡️ 上一个请求还没回来（例如连按 Enter），不重复送出
+      if (formMode === 'status') {
+        submitSpecialStatus();
+        return;
+      }
       const checkedVenues = Array.from(globalSelectedVenues);
       if (checkedVenues.length === 0) {
         alert("⚠️ 请至少勾选一个需要借用的场地！");
@@ -1868,7 +1587,7 @@
             endWrite();
             resetForm();
             showToast(`✅ 整批已更新：原本 ${res.removed} 条 → 现在 ${res.created} 条`);
-            loadData();
+            refreshAfterWrite();
           })
           .withFailureHandler(function (err) {
             endWrite();
@@ -1876,7 +1595,7 @@
             alert(msg);
             if (msg.indexOf('刚刚被其他人') > -1 || msg.indexOf('找不到这一批') > -1) {
               resetForm();
-              loadData();
+              refreshAfterWrite();
             }
           })
           .updateBatch(batchEdit.timestamp, batchEdit.ids, record);
@@ -1887,7 +1606,7 @@
             endWrite();
             resetForm();
             showToast('✅ 已保存修改');
-            loadData();
+            refreshAfterWrite();
           })
           .withFailureHandler(function (err) {
             endWrite();
@@ -1895,7 +1614,7 @@
             alert(msg);
             if (msg.indexOf('找不到这笔记录') > -1) {
               resetForm();
-              loadData();
+              refreshAfterWrite();
             }
           })
           .updateRecord(id, record, recordMonthKey(original));
@@ -1905,7 +1624,7 @@
             endWrite();
             resetForm();
             showToast(`✅ 已新增 ${res && res.count != null ? res.count : ''} 条借用记录`);
-            loadData();
+            refreshAfterWrite();
           })
           .withFailureHandler(function (err) {
             endWrite();
@@ -1944,6 +1663,8 @@
       const item = findRecordById(id);
       if (!item) return;
       exitBatchEditMode();
+      // 先退出之前的单笔编辑，把「结束日期 / 按星期重复」恢复成可见再隐藏（避免残留）
+      document.getElementById('recurGroup').style.display = "";
       isEditMode = true; // 🛡️ 进入编辑模式：场地锁定为单选
       document.getElementById('selectAllVenues').checked = false;
       document.getElementById('selectAllVenues').disabled = true;
@@ -1976,18 +1697,19 @@
       document.getElementById('submitBtn').innerText = "保存修改";
       document.getElementById('cancelBtn').style.display = "block";
       document.getElementById('endDateGroup').style.display = "none";
+      document.getElementById('recurGroup').style.display = "none";
       // 编辑单笔时用不到结束日期/按星期重复，先清掉，避免看不见的设定影响提交
       document.getElementById('endDate').value = '';
       document.getElementById('recurModeCheckbox').checked = false;
       document.getElementById('recurWeekdayGroup').classList.add('d-none');
       recurSelectedWeekdays.clear();
-      document.getElementById('dateLabel').innerText = "场地使用日期";
-      document.getElementById('venueLabel').innerText = "借用场地 (修改单笔模式)";
-      renderTable(rawData);
+      document.getElementById('dateLabel').innerText = "使用日期";
+      document.getElementById('venueLabel').innerText = "场地（修改单笔，只能选一个）";
+      setFormMode('booking', true);
       updateMatrixSelectionHighlight();
     }
 
-    // ✏️ 整批编辑：先向后端读出整批（整批可能超出目前列表的资料范围，所以不能只看 rawData）
+    // ✏️ 整批编辑：先向后端读出整批（整批可能跨月，超出矩阵这个月）
     function startBatchEdit(timestamp) {
       if (!timestamp) {
         alert('该记录没有系统时间戳，无法识别所属批次。');
@@ -2000,7 +1722,7 @@
           showLoading(false);
           if (!list || list.length === 0) {
             alert('找不到这一批记录，可能已经被删除。');
-            loadData();
+            refreshAfterWrite();
             return;
           }
           fillBatchEditForm(list, timestamp);
@@ -2089,8 +1811,9 @@
       document.getElementById('submitBtn').className = "btn btn-warning";
       document.getElementById('submitBtn').innerText = "保存整批修改";
       document.getElementById('cancelBtn').style.display = "block";
-      document.getElementById('dateLabel').innerText = "场地使用日期 (开始)";
-      document.getElementById('venueLabel').innerText = "借用场地 (整批修改，可多选)";
+      document.getElementById('dateLabel').innerText = "开始日期";
+      document.getElementById('venueLabel').innerText = "场地（整批修改，可多选）";
+      setFormMode('booking', true);
       document.getElementById('formTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
       updateMatrixSelectionHighlight();
     }
@@ -2110,7 +1833,6 @@
       google.script.run
         .withSuccessHandler(function (res) {
           endWrite();
-          selectedRecordIds.delete(id);
           afterRecordsDeleted([id], res);
         })
         .withFailureHandler(function (err) {
@@ -2135,13 +1857,14 @@
       document.getElementById('submitBtn').className = "btn btn-success";
       document.getElementById('submitBtn').innerText = "提交记录";
       document.getElementById('cancelBtn').style.display = "none";
-      document.getElementById('endDateGroup').style.display = "block";
+      document.getElementById('endDateGroup').style.display = "";
+      document.getElementById('recurGroup').style.display = "";
       document.getElementById('recurModeCheckbox').checked = false; // 🆕 重置"按星期重复"开关
       document.getElementById('recurWeekdayGroup').classList.add('d-none');
       recurSelectedWeekdays.clear();
-      document.getElementById('dateLabel').innerText = "场地使用日期 (开始)";
-      document.getElementById('venueLabel').innerText = "借用场地 (可多选)";
-      renderTable(rawData);
+      document.getElementById('dateLabel').innerText = "开始日期";
+      document.getElementById('venueLabel').innerText = "场地";
+      document.getElementById('fillDateText').textContent = localTodayIso();
       updateMatrixSelectionHighlight();
     }
 
@@ -2170,7 +1893,6 @@
     // 资料：这个月的借用记录另外用 readRecordsForMonth 读（不受「资料范围」影响）；
     // 特殊状态用管理端本来就有的 readSpecialStatusList。写入一律走表单原本的流程，后端不变。
     // ==========================================
-    let adminView = 'matrix';
     let matrixMonth = localTodayIso().substring(0, 7);
     let matrixRecords = [];
     let matrixLoaded = false;
@@ -2186,24 +1908,136 @@
     const MATRIX_WEEKDAY_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
     const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
-    // 记录可能在列表（rawData，受「资料范围」影响）或矩阵（这个月）里，两边都找
+    // 管理端只剩矩阵：记录都在这个月的 matrixRecords 里
     function findRecordById(id) {
-      return rawData.find(x => x.ID === id) || matrixRecords.find(x => x.ID === id) || null;
+      return matrixRecords.find(x => x.ID === id) || null;
     }
 
-    function setAdminView(view) {
-      adminView = view === 'list' ? 'list' : 'matrix';
-      try {
-        localStorage.setItem('adminView', adminView);
-      } catch (e) {}
-      const isMatrix = adminView === 'matrix';
-      document.getElementById('matrixCard').classList.toggle('d-none', !isMatrix);
-      document.getElementById('listCard').classList.toggle('d-none', isMatrix);
-      document.getElementById('viewMatrixBtn').classList.toggle('active', isMatrix);
-      document.getElementById('viewListBtn').classList.toggle('active', !isMatrix);
-      document.getElementById('leftCol').className = isMatrix ? 'col-xl-3 col-lg-4 mb-4' : 'col-xl-4 col-lg-5 mb-4';
-      document.getElementById('rightCol').className = isMatrix ? 'col-xl-9 col-lg-8' : 'col-xl-8 col-lg-7';
-      if (isMatrix && !matrixLoaded && venueOptions.length > 0) loadMatrixMonth();
+    // ==========================================
+    // 📝 左边表单：借用 / 特殊状态两个分页（共用场地和日期）
+    // ==========================================
+    let formMode = 'booking';
+
+    // force = 由编辑功能切回借用分页，不用再确认
+    function setFormMode(mode, force) {
+      mode = mode === 'status' ? 'status' : 'booking';
+      if (mode === formMode) return;
+      if (!force && mode === 'status' && (isEditMode || batchEdit)) {
+        if (!confirm('左边正在修改借用记录。要放弃这次修改，改去标记特殊状态吗？')) return;
+        resetForm();
+      }
+      formMode = mode;
+      applyFormModeUI();
+    }
+
+    function applyFormModeUI() {
+      const isStatus = formMode === 'status';
+      document.getElementById('modeBookingBtn').classList.toggle('active', !isStatus);
+      document.getElementById('modeStatusBtn').classList.toggle('active', isStatus);
+      document.getElementById('bookingFields').classList.toggle('d-none', isStatus);
+      document.getElementById('statusFields').classList.toggle('d-none', !isStatus);
+      document.getElementById('moreFields').classList.toggle('d-none', isStatus);
+      document.getElementById('submitBtn').classList.toggle('d-none', isStatus);
+      document.getElementById('submitSpecialStatusBtn').classList.toggle('d-none', !isStatus);
+      // 隐藏的必填栏会挡住浏览器送出表单，所以特殊状态分页时拿掉 required
+      ['event', 'unit', 'timeStart', 'timeEnd'].forEach(id => {
+        document.getElementById(id).required = !isStatus;
+      });
+      if (!isEditMode && !batchEdit) {
+        document.getElementById('formTitle').innerText = isStatus ? '🚧 标记特殊状态' : '新建借用申请';
+      }
+      document.getElementById('formTitle').className =
+        'card-header fw-bold ' + (isStatus ? 'bg-warning text-dark' : 'bg-primary text-white');
+    }
+
+    // 已选场地 → 小标签（✕ 拿掉一个）。场地很多时只列前 12 个
+    function renderSelectedVenueChips() {
+      const box = document.getElementById('selectedVenueChips');
+      if (!box) return;
+      box.innerHTML = '';
+      const codes = Array.from(globalSelectedVenues);
+      if (codes.length === 0) {
+        box.innerHTML = '<span class="small text-muted">在矩阵点格子或拖选</span>';
+        return;
+      }
+      const LIMIT = 12;
+      codes.slice(0, LIMIT).forEach(code => {
+        const chip = document.createElement('span');
+        chip.className = 'venue-chip';
+        chip.textContent = code;
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.title = '拿掉这个场地';
+        x.textContent = '✕';
+        x.addEventListener('click', () => {
+          globalSelectedVenues.delete(code);
+          renderVenueGridTiles();
+          updateMatrixSelectionHighlight();
+        });
+        chip.appendChild(x);
+        box.appendChild(chip);
+      });
+      if (codes.length > LIMIT) {
+        box.insertAdjacentHTML('beforeend', `<span class="small text-muted align-self-center">…等共 ${codes.length} 个</span>`);
+      }
+    }
+
+    function toggleVenuePicker() {
+      const picker = document.getElementById('venuePicker');
+      const show = picker.classList.contains('d-none');
+      picker.classList.toggle('d-none', !show);
+      document.getElementById('venuePickerToggle').textContent = show ? '收起 ▴' : '手动选场地 ▾';
+    }
+
+    // 日期下面那行：一共几天 × 几个场地 = 几笔
+    function updateDateSummary() {
+      const el = document.getElementById('dateSummary');
+      if (!el) return;
+      const start = document.getElementById('useDate').value;
+      if (!start) {
+        el.textContent = '';
+        return;
+      }
+      const editing = !!document.getElementById('recordId').value;
+      const end = editing ? '' : document.getElementById('endDate').value;
+      if (end && end < start) {
+        el.innerHTML = '<span class="text-danger">⚠️ 结束日期早于开始日期</span>';
+        return;
+      }
+      const recurOn = !editing && document.getElementById('recurModeCheckbox').checked;
+      const days = countSubmitDays(start, end, recurOn ? Array.from(recurSelectedWeekdays) : null);
+      const venues = globalSelectedVenues.size;
+      let text = `共 ${days} 天`;
+      if (recurOn) text += `（只算${Array.from(recurSelectedWeekdays).sort().map(d => '周' + MATRIX_WEEKDAY_SHORT[d]).join('、') || '—'}）`;
+      if (venues > 0) text += ` × ${venues} 个场地 = ${days * venues} 笔`;
+      el.textContent = text;
+    }
+
+    // 🔍 搜借用：只搜这个月（活动 / 单位 / 填写人），符合的格子红框，其他有借用的格子变淡
+    function applyMatrixRecordSearch() {
+      const input = document.getElementById('matrixRecordSearch');
+      const q = (input ? input.value : '').trim().toLowerCase().replace(/\s+/g, '');
+      const table = document.getElementById('matrixTable');
+      const cells = document.querySelectorAll('#matrixBody td.am-cell');
+      cells.forEach(td => td.classList.remove('am-hit'));
+      if (!q) {
+        table.classList.remove('am-searching');
+        if (matrixLoaded && !matrixLoadError) setMatrixNote(`这个月 ${matrixRecords.length} 条借用`);
+        return;
+      }
+      table.classList.add('am-searching');
+      const norm = v => String(v || '').toLowerCase().replace(/\s+/g, '');
+      const hitKeys = new Set();
+      let hitCount = 0;
+      matrixRecords.forEach(r => {
+        if ((norm(r.活动) + '|' + norm(r.单位) + '|' + norm(r.填写人)).indexOf(q) === -1) return;
+        hitCount++;
+        hitKeys.add(r.使用日期 + '|' + String(r.场地 || '').trim());
+      });
+      cells.forEach(td => {
+        if (hitKeys.has(td.dataset.date + '|' + td.dataset.venue)) td.classList.add('am-hit');
+      });
+      setMatrixNote(`🔍 找到 ${hitCount} 条`);
     }
 
     // 单位颜色、假期设定：只在打开页面时读一次（后端本来就有 5 分钟缓存）
@@ -2347,6 +2181,21 @@
       return r.时间 || '';
     }
 
+    // 单位「编号-名称」取编号，放进格子里（例如 "12-华乐团" → "12"）
+    function unitShortCode(unit) {
+      const u = String(unit || '').trim();
+      if (!u) return '?';
+      const i = u.indexOf('-');
+      return i > 0 ? u.substring(0, i).trim() : u.substring(0, 3);
+    }
+
+    // 深/浅字色：亮度 > 0.6 用深色字，否则白字（跟其他页面同一个门槛）
+    function readableTextOn(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+      return lum > 0.6 ? '#1e293b' : '#ffffff';
+    }
+
     function renderAdminMatrix() {
       const head = document.getElementById('matrixHead');
       const body = document.getElementById('matrixBody');
@@ -2358,41 +2207,71 @@
       const dayInfo = [];
       document.getElementById('matrixTable').style.setProperty('--am-days', String(daysInMonth));
       document.getElementById('matrixCols').innerHTML =
-        '<col style="width:var(--am-c1)"><col style="width:var(--am-c2)">' + '<col>'.repeat(daysInMonth);
-      let headHtml = '<th class="am-sticky-1">编号</th><th class="am-sticky-2">名称</th>';
+        '<col style="width:var(--am-c1)">' + '<col>'.repeat(daysInMonth);
+      let headHtml = '<th class="am-sticky-1">场地</th>';
       for (let d = 1; d <= daysInMonth; d++) {
         const iso = `${matrixMonth}-${String(d).padStart(2, '0')}`;
         const dow = new Date(y, m - 1, d).getDay();
-        const info = { d, iso, dow, weekend: dow === 0 || dow === 6, holiday: holidayDays.has(d), today: iso === todayIso };
+        const info = {
+          d, iso, dow,
+          weekend: dow === 0 || dow === 6,
+          holiday: holidayDays.has(d),
+          today: iso === todayIso,
+          weekStart: dow === 1 && d > 1 // 每个星期一前面画粗线，一眼分出第几周
+        };
         dayInfo.push(info);
         let cls = 'am-day';
         if (info.today) cls += ' am-today-h';
         else if (info.holiday) cls += ' am-holiday-h';
         else if (info.weekend) cls += ' am-weekend-h';
+        if (info.weekStart) cls += ' am-week-start';
         headHtml += `<th class="${cls}" data-day="${d}"${info.holiday ? ' title="🏖️ 假期"' : ''}>${d}<br>${MATRIX_WEEKDAY_SHORT[dow]}</th>`;
       }
       head.innerHTML = headHtml;
 
       if (matrixLoadError) {
-        body.innerHTML = `<tr><td colspan="${daysInMonth + 2}" class="text-danger text-center py-4">${escapeHtml(matrixLoadError)}
+        body.innerHTML = `<tr><td colspan="${daysInMonth + 1}" class="text-danger text-center py-4">${escapeHtml(matrixLoadError)}
           <button type="button" class="btn btn-sm btn-outline-danger ms-2" id="matrixRetryBtn">🔄 重试</button></td></tr>`;
         document.getElementById('matrixRetryBtn').addEventListener('click', () => loadMatrixMonth());
         return;
       }
-      matrixVenues = getMatrixFilteredVenues();
+      // 按楼栋排（大栋 → B → C → D → F → 其它），同一栋里照《场地编号》原本的顺序
+      const groupOf = v => getBlockGroupKey(String(v.code || '').trim(), String(v.name || '').trim());
+      matrixVenues = getMatrixFilteredVenues()
+        .map((v, i) => ({ v, i, g: BLOCK_GROUP_ORDER.indexOf(groupOf(v)) }))
+        .sort((a, b) => (a.g - b.g) || (a.i - b.i))
+        .map(x => x.v);
       if (matrixVenues.length === 0) {
-        body.innerHTML = `<tr><td colspan="${daysInMonth + 2}" class="text-muted text-center py-4">没有符合筛选条件的场地</td></tr>`;
+        body.innerHTML = `<tr><td colspan="${daysInMonth + 1}" class="text-muted text-center py-4">没有符合筛选条件的场地</td></tr>`;
         return;
       }
       buildMatrixIndexes();
+      const groupCounts = {};
+      matrixVenues.forEach(v => {
+        const g = groupOf(v);
+        groupCounts[g] = (groupCounts[g] || 0) + 1;
+      });
 
       const rows = [];
+      let lastGroup = null;
       matrixVenues.forEach((v, rowIdx) => {
         const code = String(v.code || '').trim();
         const name = String(v.name || '').trim();
         const codeSafe = escapeHtml(code);
-        let html = `<tr><td class="am-sticky-1" title="${codeSafe}">${codeSafe}</td>` +
-          `<td class="am-sticky-2" title="${escapeHtml(name)}">${escapeHtml(name)}</td>`;
+        const group = groupOf(v);
+        if (group !== lastGroup) {
+          // 楼栋分段标题（不是格子，拖选、点击都不会选到它）
+          const label = group === 'OTHER' ? '其它' : BLOCK_GROUP_LABELS[group];
+          rows.push(`<tr class="am-group-row"><td class="am-sticky-1 am-group-label">${escapeHtml(label)}` +
+            ` <span class="am-group-count">${groupCounts[group]}</span></td>` +
+            `<td class="am-group-fill" colspan="${daysInMonth}"></td></tr>`);
+          lastGroup = group;
+        }
+        // 编号和名称合成一栏：名称是空的（或跟编号一样）就只显示编号
+        const showName = name && name !== code;
+        const fullTitle = showName ? `${code} ${name}` : code;
+        let html = `<tr><td class="am-sticky-1" title="${escapeHtml(fullTitle)}"><span class="am-vcode">${codeSafe}</span>` +
+          (showName ? `<span class="am-vname">${escapeHtml(name)}</span>` : '') + '</td>';
         dayInfo.forEach(info => {
           const key = info.iso + '|' + code;
           const recs = matrixRecordIndex.get(key) || [];
@@ -2401,6 +2280,7 @@
           if (info.weekend) cls.push('am-weekend');
           if (info.today) cls.push('am-today');
           if (info.holiday) cls.push('am-holiday');
+          if (info.weekStart) cls.push('am-week-start');
           const style = [];
           const titleLines = [];
           let inner = '';
@@ -2408,9 +2288,12 @@
             cls.push('am-booked');
             // 单位颜色跟矩阵总表一样；同一格有几个不同单位就用斜向分段
             const colors = [];
+            const units = [];
             recs.forEach(r => {
-              const c = unitColorMap.get(String(r.单位 || '').trim());
+              const u = String(r.单位 || '').trim();
+              const c = unitColorMap.get(u);
               if (c && HEX_COLOR_RE.test(c) && colors.indexOf(c) === -1) colors.push(c);
+              if (units.indexOf(u) === -1) units.push(u);
               titleLines.push(`${recordTimeText(r)} ${r.活动 || ''}（${r.单位 || ''}）`);
             });
             if (colors.length === 1) {
@@ -2420,8 +2303,17 @@
               const stops = colors.map((c, i) =>
                 `${c} ${(i / n * 100).toFixed(2)}%, ${c} ${((i + 1) / n * 100).toFixed(2)}%`).join(', ');
               style.push(`background-image:linear-gradient(135deg, ${stops}) !important`);
+            } else {
+              style.push('background-color:#dbeafe !important'); // 单位没设颜色：淡蓝底
             }
-            inner = `<span class="am-badge">${recs.length > 1 ? recs.length : '✔'}</span>`;
+            if (units.length === 1) {
+              // 只有一个单位：直接写单位编号（同单位借好几段也一样）
+              const ink = colors.length === 1 ? readableTextOn(colors[0]) : '#1e40af';
+              inner = `<span class="am-unit" style="color:${ink}">${escapeHtml(unitShortCode(units[0]))}</span>`;
+            } else {
+              // 好几个单位：显示有几笔，点开看明细
+              inner = `<span class="am-badge">${recs.length}</span>`;
+            }
           }
           if (stats.length > 0) {
             const c = statusColorOf(stats[0].status);
@@ -2439,12 +2331,15 @@
       });
       body.innerHTML = rows.join('');
       updateMatrixSelectionHighlight();
+      applyMatrixRecordSearch();
     }
 
     // 蓝框 = 左边表单目前会提交的「场地 × 日期」（跟着勾选场地、日期、按星期重复即时更新）
     function updateMatrixSelectionHighlight() {
       const body = document.getElementById('matrixBody');
       if (!body) return;
+      renderSelectedVenueChips();
+      updateDateSummary();
       const start = document.getElementById('useDate').value;
       const editing = !!document.getElementById('recordId').value;
       const end = (!editing && document.getElementById('endDate').value) || start;
@@ -2493,10 +2388,11 @@
       }
       updateMatrixSelectionHighlight();
       const days = countSubmitDays(startIso, endIso, null);
-      showToast(`已选 ${venueCodes.length} 个场地 × ${days} 天，请在左边填活动、单位、时间后提交（或直接标特殊状态）`, 'info');
+      showToast(formMode === 'status' ? `已选 ${venueCodes.length} 个场地 × ${days} 天，请在左边选状态后提交` :
+        `已选 ${venueCodes.length} 个场地 × ${days} 天，请在左边填活动、单位、时间后提交`, 'info');
       if (window.innerWidth < 992) {
         document.getElementById('formTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else if (!document.getElementById('event').value) {
+      } else if (formMode === 'booking' && !document.getElementById('event').value) {
         document.getElementById('event').focus({ preventScroll: true });
       }
     }
@@ -2572,6 +2468,7 @@
         });
         addButton(actions, 'btn-outline-warning', '整批编辑', () => startBatchEdit(r.系统时间戳));
         addButton(actions, 'btn-danger', '删除', () => deleteRow(r.ID));
+        addButton(actions, 'btn-outline-danger', '删除整批', () => deleteWholeBatch(r.系统时间戳));
         block.appendChild(actions);
         body.appendChild(block);
       });

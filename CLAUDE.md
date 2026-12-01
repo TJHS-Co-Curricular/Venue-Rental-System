@@ -21,7 +21,7 @@
 | 资料库 | Google Sheets（借用记录每月一张工作表） |
 | 用到的服务 | SpreadsheetApp、HtmlService、Session、Utilities、LockService、CacheService、ScriptApp、Logger。**没有进阶服务**（People API 已移除，不要加回来） |
 | 前端 | HtmlService 模板页面，原生 JS（无构建步骤、无框架） |
-| CDN（版本固定） | Bootstrap 5.3.0；FullCalendar 6.1.8 + `@fullcalendar/core@6.1.8/locales/zh-cn.global.min.js`（v6 的 CSS 由 JS 注入，没有 `.css` 档）；marked 18.0.13（`/lib/marked.umd.js`）。全部来自 cdn.jsdelivr.net |
+| CDN（版本固定） | Bootstrap 5.3.0；FullCalendar 6.1.8 + `@fullcalendar/core@6.1.8/locales/zh-cn.global.min.js`（v6 的 CSS 由 JS 注入，没有 `.css` 档）。全部来自 cdn.jsdelivr.net（marked 已随「其他公告」拿掉，2026-11-28） |
 | 本地工具 | clasp（版本【待确认】）、git；测试用 Node.js + Playwright（版本【待确认】） |
 | 开发机 | Windows，项目文件夹 `D:\00-Data\Documents\Github\Venue-Rental-System` |
 | 仓库 | `https://github.com/TJHS-Co-Curricular/Venue-Rental-System`（分支 `main`） |
@@ -31,8 +31,8 @@
 ```
 Code.js             后端主体（线上叫 Code.gs）：路由、权限、CRUD、冲突检测、整批编辑、日志、缓存、公告、电视看板资料、维护工具
 Cleanup.js          定期清理（线上叫 Cleanup.gs）：回收站/操作日志、过期借用月份表、触发器安装
-Admin.html          管理端（借用记录、整批编辑、特殊状态、公告编辑）
-Table.html          矩阵总表 + 右侧公告栏（自动活动预告 + 手写「其他公告」）
+Admin.html          管理端（矩阵、借用 / 特殊状态表单、整批编辑、特殊状态记录）
+Table.html          矩阵总表 + 右侧公告栏（自动活动预告）
 Viewver.html        日历视图（FullCalendar）。文件名就是 Viewver（历史拼写），不要改
 TVBoard.html        电视看板（大讲堂 / 大礼堂 / 伯才堂本周时段表）
 appsscript.json     Apps Script 清单
@@ -159,6 +159,8 @@ J 系统时间戳    同一次提交共享同一个值 = "同批"；修改时保
 
 ### 《公告栏》（固定名）
 
+⚠️ **网页已经不用了**（2026-11-28 维护者决定拿掉「其他公告」，公告栏只放自动的活动预告）。工作表、`getAnnouncementContent()` / `saveAnnouncementContent()`、`onEdit` 里写 B2 的部分都**保留**，以后要恢复只需把网页加回来（见 git 提交 7d1f891 及以前的 Admin.html / Table.html）。
+
 A2 = Markdown 文字（格子设为纯文本）；B2 = 最后更新时间。B2 有两条更新路径，缺一不可：`saveAnnouncementContent()` 自己写；有人直接在表格编辑 A2 时由简易触发器 `onEdit(e)` 写（`Range.setValue()` **不会**触发 `onEdit`）。不用 Google 文档当来源：网页应用是非互动执行，文档授权被 Workspace 撤销后无法自行恢复。
 
 ### 《已删除记录(回收站)》《操作日志》
@@ -198,7 +200,7 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 - **`createRecord`**：锁内先扫完整批再写；每个月份表一次 `setValues()`；日志整批写入。回传 `{success, count}`。
 - **`updateRecord(id, record, monthHint)`**：用 `locateRecords_()` 找到那一行（先找提示的月份表，只读 A 栏）；找不到就报错（不会让已删除的记录复活）；冲突检查排除自己；**原地覆写**并保留系统时间戳；换月份时才搬表；旧版本进回收站。
 - **`batchDeleteRecords(ids, monthHints)`**：按表分组、由下往上删；回收站与日志整批写入。
-- **整批编辑**：`readBatch(timestamp)` 用 `findBatchRows_()` 扫描**所有**月份表找同一个系统时间戳的记录（整批可能超出管理端的资料范围，所以不靠前端的 `rawData`）。`updateBatch(timestamp, expectedIds, record)` 在锁内：
+- **整批编辑**：`readBatch(timestamp)` 用 `findBatchRows_()` 扫描**所有**月份表找同一个系统时间戳的记录（整批可能跨月、超出矩阵正在看的月份，所以不靠前端的 `matrixRecords`）。`updateBatch(timestamp, expectedIds, record)` 在锁内：
   1. 重新找出整批，跟 `expectedIds` 比对；不一样（有人改过/删过）就拒绝。
   2. 依新设定展开「日期 × 场地」，冲突检查排除整批旧 ID（`findConflictInIndex_` 的 `excludeId` 可以传 `Set`）。
   3. **先写新记录**（沿用原本的系统时间戳），**再删旧记录**：新记录都写在各表最下面，不会改变旧记录的行号；中途失败最多多出重复，不会丢资料。旧记录进回收站，日志动作为「整批修改」/「整批修改(旧)」。
@@ -215,25 +217,30 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 - 每个 `google.script.run` 都要有 `withFailureHandler`，失败时关掉遮罩并显示错误。
 - 颜色只接受 6 位色码（`HEX_COLOR_RE`）；单位名称比对前 `trim()`；深/浅字色门槛亮度 > 0.6。
 - 假期颜色：`--holiday-tint: #fff59d`（格子）、`#fde047`（表头）、`#854d0e`（文字），三个公众页面一致。
-- CDN 版本固定：Bootstrap 5.3.0、FullCalendar 6.1.8 + `@fullcalendar/core@6.1.8/locales/zh-cn.global.min.js`（v6 的 CSS 由 JS 注入，没有 `.css` 档）、marked 18.0.13（路径 `/lib/marked.umd.js`）。
+- CDN 版本固定：Bootstrap 5.3.0、FullCalendar 6.1.8 + `@fullcalendar/core@6.1.8/locales/zh-cn.global.min.js`（v6 的 CSS 由 JS 注入，没有 `.css` 档）。
 
 ### Admin.html
 
 - 场地方块用 `venueTileRefs`（Map：场地编号 → {tile, input}）定位；楼栋分组 `getBlockGroupKey()`，「大栋」= `MAJOR_HALL_NAMES`（与 `Code.gs` 的 `TV_BOARD_VENUE_NAMES`、`Table.html` 的 `PREVIEW_HALL_NAMES` 是同一份名单，改一份要改全部）。编辑模式 `isEditMode` 场地单选，并清掉结束日期/按星期重复。
-- 勾选状态存在跨页集合 `selectedRecordIds`，不要依赖当前页面的 checkbox DOM。
 - 写入经过 `beginWrite()`/`endWrite()`（`writeInFlight` 防重复提交、停用按钮）；成功用 `showToast()`；载入失败用 `showPageError(msg, retryFn)`。
 - 整批编辑：`batchEdit = {timestamp, ids}`；`startBatchEdit()` 呼叫 `readBatch`，`fillBatchEditForm()` 把整批带进表单（场地可多选、显示结束日期/按星期重复），`inferBatchDatePattern()` 从实际日期推回"每天"或"固定星期几"；日期或"日期 × 场地"不完整时在 `#batchEditNote` 提醒会补回来。`resetForm()`、`editRow()` 会呼叫 `exitBatchEditMode()`。
-- 「资料范围」`#dataRangeSelect` → `readRecordsForAdmin('recent' | 'year' | 'all')`。删除/修改会带 `monthHintsForIds()` 给后端。删除后 `afterRecordsDeleted()` 处理「正在编辑的记录被删」。
+- 管理端**只有矩阵**（2026-12-01 拿掉列表；后端 `readRecordsForAdmin` 保留但网页不再呼叫）。删除/修改会带 `monthHintsForIds()` 给后端。删除后 `afterRecordsDeleted()` 处理「正在编辑的记录被删」。写入成功后一律 `refreshAfterWrite()`（= `loadMatrixMonth(true)`）。
+- 「删除整批」`deleteWholeBatch(ts)`：先 `readBatch(ts)` 读出整批（可能跨月），确认后 `batchDeleteRecords(ids, 月份)`。
+- 左边表单分页：`formMode` = `'booking' | 'status'`，`setFormMode(mode, force)` / `applyFormModeUI()`。特殊状态分页时隐藏 `#bookingFields`、拿掉 event/unit/timeStart/timeEnd 的 `required`（隐藏的必填栏会挡住表单送出），表单 submit 改走 `submitSpecialStatus()`。正在编辑时切到特殊状态要先 `confirm` 再 `resetForm()`；`editRow()`、`fillBatchEditForm()` 会 `setFormMode('booking', true)`。
+- 已选场地显示成小标签 `renderSelectedVenueChips()`（✕ 拿掉），原本的场地方块收在 `#venuePicker`（`toggleVenuePicker()`）。日期摘要 `updateDateSummary()`。这两个都在 `updateMatrixSelectionHighlight()` 开头呼叫，所以表单任何改动都会同步。单笔编辑时隐藏 `#endDateGroup` 和 `#recurGroup`。
+- 「填写日期」是隐藏的 `#fillDate` + 底部小字 `#fillDateText`；「填写人」在 `<details id="moreFields">`。
+- 特殊状态记录是收起的 `<details id="specialStatusDetails">`，放在左栏表单卡片下面；两者包在 `#leftSticky` 里一起 sticky（≥1200px，`max-height: calc(100vh - 100px)`），展开时表单卡片变矮、`.card-body` 自己卷动，记录区本身最高 35vh。表格 4 栏：勾选 / 日期+场地 / 状态（设置人在 title）/ ✕。
 - 填写日期显示用 `localTodayIso()`（不能用 `valueAsDate = new Date()`，那是 UTC 日期）。
-- 公告编辑：`announcementLoadedValue` 判断未保存修改；预览与矩阵总表都用 `marked.parse()`。编辑区只管「其他公告」，活动预告是矩阵总表自动生成的。
-- **矩阵模式**（R-BK-17～19）：`setAdminView('matrix'|'list')` 切换右边 `#matrixCard` / `#listCard`，选择存 `localStorage.adminView`（try/catch），矩阵模式时左栏 `col-xl-3`。CSS 一律 `am-` 开头。
-  - 资料：`matrixRecords` 用公开的 `readRecordsForMonth(matrixMonth)` 另外读（不受「资料范围」影响，`matrixRequestSeq` 丢弃过期回应）；特殊状态用 `readSpecialStatusList` 的结果 `specialStatusAll`（有 id，才能取消）；单位颜色、假期开页时读一次。`loadData()` 成功后会 `loadMatrixMonth(true)`，所以任何写入后矩阵都会刷新。
-  - 记录可能只在矩阵里（超出列表的资料范围）：找记录一律用 `findRecordById()`，`monthHintsForIds()` 也会看 `matrixRecords`。
+- **矩阵**（R-BK-17～21）：左栏 `col-xl-3`、右栏 `col-xl-9`；≥1400px 时 CSS 把 `#leftCol` 固定 340px、`#rightCol` 用 `calc(100% - 340px)`。办公室屏幕以 1366×768、1920×1080、2560×1440 为准：`.am-wrap` 高度 `max(300px, calc(100vh - 200px))`；`@media (min-width: 1200px) and (max-height: 820px)` 是矮屏幕紧凑版（标题列 `#pageHeader` 变小、表单间距变小）。CSS 一律 `am-` 开头。
+  - 资料：`matrixRecords` 用公开的 `readRecordsForMonth(matrixMonth)` 另外读（`matrixRequestSeq` 丢弃过期回应）；特殊状态用 `readSpecialStatusList` 的结果 `specialStatusAll`（有 id，才能取消）；单位颜色、假期开页时读一次。任何写入后都经 `refreshAfterWrite()` 刷新矩阵。找记录用 `findRecordById()`（只看 `matrixRecords`）。
+  - 搜借用 `applyMatrixRecordSearch()`：只搜 `matrixRecords`（活动/单位/填写人，忽略空格大小写），符合的格子 `am-hit`，表格加 `am-searching` 让其他有借用的格子变淡；`renderAdminMatrix()` 结尾会重新套用。
   - 格子带 `data-venue / data-date / data-dow / data-row / data-day`；`#matrixBody` 上 mousedown/mouseover + document mouseup 做拖选（`matrixDrag`），没移动就当点击。选好的范围经 `applyMatrixSelectionToForm()` 写进表单（只改场地和日期，保留活动/单位/时间；编辑中要先 `confirm`）。
   - `updateMatrixSelectionHighlight()` 照表单状态画蓝框（`am-selected`，有借用的加 `am-booked` 变橙框）；表单的 input/change/click 和 `resetForm` / `editRow` / `fillBatchEditForm` 都会呼叫。选中框用 `::after`，不要改成 background / box-shadow（会跟单位颜色、特殊状态的 inline `!important` 打架）。
   - 写入全部走原本的表单和按钮，矩阵本身不呼叫任何写入函数。
-  - 宽度：`#matrixTable` 是 `table-layout: fixed` + 100% 宽，`#matrixCols` 的 `<colgroup>` 决定两栏固定宽（`--am-c1` / `--am-c2`，≥1600px 放宽），日期格平分剩下的宽度；`min-width` 用 `--am-days`（当月天数）× 24px 保底。
-  - 左边表单卡片 `#formCard` 在 ≥1200px 时 `position: sticky`，卡片里面卷动；`#submitBtn` 在 `.card-footer`、用 `form="bookingForm"` 关联表单（按 Enter 仍会提交）。
+  - 宽度：`#matrixTable` 是 `table-layout: fixed` + 100% 宽，`#matrixCols` 的 `<colgroup>` 决定「场地」栏固定宽（`--am-c1`，≥1600px 放宽），日期格平分剩下的宽度；`min-width` 用 `--am-days`（当月天数）× 24px 保底。
+  - 显示：编号 + 名称合成一栏（`.am-vcode` / `.am-vname`，名称空或等于编号就不显示）；场地按 `BLOCK_GROUP_ORDER` 稳定排序，`matrixVenues` 就是排好的顺序（拖选按它算范围），每栋前面一条 `.am-group-row` 分段标题（没有 `am-cell`，点击和拖选都不会选到）；星期一的格子和表头加 `am-week-start` 粗线。
+  - 格子内容：只有一个单位 → `.am-unit` 写单位编号（`unitShortCode()` 取「编号-名称」的编号，字色 `readableTextOn()`）；几个不同单位 → `.am-badge` 写笔数；单位没设颜色用淡蓝底 `#dbeafe`。
+  - 左边 `#leftSticky`（表单卡片 + 特殊状态记录）在 ≥1200px 时 `position: sticky`，表单卡片里面卷动；`#submitBtn` 在 `.card-footer`、用 `form="bookingForm"` 关联表单（按 Enter 仍会提交）。
 
 ### Table.html
 
@@ -242,13 +249,12 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 - 每 5 分钟 `refreshMatrixSilently()`（不显示遮罩、失败不跳警告）；`monthRequestSeq` 丢弃过期月份的回应。
 - 固定栏：第一栏宽度 `--sticky-col1-w`（64px），第二栏 `left` 等于它；左上角表头格 `z-index: 12`。
 - 格子底色优先级：单位颜色（inline `!important`）> 特殊状态淡底（`!important`）> 假期 > 今天 > 周末。
-- **公告栏 = 活动预告 + 手写公告**：
+- **公告栏 = 活动预告**（手写的「其他公告」2026-11-28 拿掉）：
   - 活动预告 `renderEventPreview()` 纯前端生成，资料就是矩阵用的 `bookingRecords` / `specialStatusList`（不另外呼叫后端）。在 `renderMatrix()` 开头呼叫（所以切月份、5 分钟刷新都会跟着更新），场地载入失败的路径也会呼叫。
   - **同类合并**：同礼堂 + 同活动 + 同单位（特殊状态：同礼堂 + 同状态）合并成一项，`formatDateRanges()` 把日期写成 `dd/MM/yyyy-dd/MM/yyyy`（连续段用「、」分开，超过 3 段写首尾 + 共几天）；日期范围相同的项目共用一个标题。时间不同的会列出所有时段。点开明细用的 `data-date`：今天 > 接下来第一天 > 第一天。
   - 礼堂判断 `resolvePreviewHall()`：先用 `staticVenues` 把记录的场地对回场地，再看编号或名称是否包含 `PREVIEW_HALL_NAMES` 之一。**这份名单共有三份拷贝**：`Code.gs` 的 `TV_BOARD_VENUE_NAMES`、`Admin.html` 的 `MAJOR_HALL_NAMES`、`Table.html` 的 `PREVIEW_HALL_NAMES`，改一份要改全部。
   - 点预告项目走 `showBookingModal(data-venue, data-date)`，`data-venue` 必须是 `recordIndex` 用的场地编号。
   - 自动卷到今天：`previewScrolledMonth` 记录已卷过的月份，每个月只卷一次；`.announcement-panel` 是 `position: relative`（`offsetTop` 的基准），标题列 sticky。
-  - 手写公告在 `#manualAnnouncementSection`，没设置或空白时加 `d-none`；读取失败时如果之前已有内容就保留不覆盖。
 
 ### Viewver.html
 

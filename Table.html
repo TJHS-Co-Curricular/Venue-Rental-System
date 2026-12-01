@@ -117,9 +117,8 @@
             flex: 0 0 70%;
         }
 
-        /* 📢 公告栏：上半部是自动生成的活动预告（renderEventPreview），下半部是手写公告——
-           内容来自《公告栏》工作表 A2 格的 Markdown 文本（见 Code.gs 的 getAnnouncementContent()），
-           前端用 marked.js 转成 HTML 再显示；A2 是空的就不显示这一块 */
+        /* 📢 公告栏：只放自动生成的活动预告（renderEventPreview）。
+           以前下半部有手写的「其他公告」（《公告栏》A2 的 Markdown），2026-11-28 维护者决定拿掉 */
         .announcement-panel {
             flex: 1 1 0;
             min-width: 260px;
@@ -164,77 +163,8 @@
             white-space: nowrap;
         }
 
-        .announcement-body {
-            font-size: 14px;
-            line-height: 1.7;
-            color: var(--ink);
-            word-break: break-word;
-        }
-
-        .announcement-body h2,
-        .announcement-body h3,
-        .announcement-body h4,
-        .announcement-body h5 {
-            margin: 0.6em 0 0.35em;
-            font-weight: 700;
-            color: var(--accent-dark);
-        }
-
-        .announcement-body h2 {
-            font-size: 20px;
-        }
-
-        .announcement-body h3 {
-            font-size: 17px;
-        }
-
-        .announcement-body h4 {
-            font-size: 15.5px;
-        }
-
-        .announcement-body h5 {
-            font-size: 14.5px;
-        }
-
-        .announcement-body p {
-            margin: 0 0 0.7em;
-        }
-
-        .announcement-body p.ann-blank {
-            margin: 0 0 0.3em;
-            line-height: 0.6;
-        }
-
-        .announcement-body ul,
-        .announcement-body ol {
-            margin: 0 0 0.7em;
-            padding-left: 22px;
-        }
-
-        .announcement-body li {
-            margin-bottom: 0.25em;
-        }
-
-        .announcement-body a {
-            color: var(--accent);
-            text-decoration: underline;
-        }
-
-        .announcement-body .ann-empty,
-        .announcement-body .ann-error {
-            color: var(--muted);
-            font-size: 13px;
-            text-align: center;
-            padding: 30px 10px;
-        }
-
-        .announcement-body .ann-error {
-            color: #c0392b;
-        }
-
         /* 🎭 活动预告：公告栏上半部，根据所选月份的借用记录自动生成（只看大讲堂/大礼堂/伯才堂），
-           按日期分组。看本月时，已经过去的日子变淡、今天标「今天」。
-           手写公告（《公告栏》A2 的 Markdown）有内容才显示在下方 */
+           按日期分组。看本月时，已经过去的日子变淡、今天标「今天」。 */
         .announcement-panel {
             position: relative; /* 让 .pv-day 的 offsetTop 以公告栏为基准，自动卷到今天时用 */
         }
@@ -382,12 +312,6 @@
             border-radius: 6px;
             padding: 5px 8px;
             margin-bottom: 10px;
-        }
-
-        .manual-announcement {
-            margin-top: 16px;
-            padding-top: 12px;
-            border-top: 2px solid var(--grid-line);
         }
 
         /* 细一点、圆角的滚动条（仅 WebKit 系浏览器生效，其他浏览器会退回默认样式，不影响功能） */
@@ -667,14 +591,6 @@
                     <span class="sub">大讲堂 · 大礼堂 · 伯才堂</span>
                 </div>
                 <div id="eventPreviewBody"><div class="pv-empty">载入中...</div></div>
-                <!-- 📝 手写公告（管理端编辑）：有内容才显示 -->
-                <div class="manual-announcement d-none" id="manualAnnouncementSection">
-                    <div class="pv-section-title">
-                        <span>📝 其他公告</span>
-                        <span class="sub" id="announcementUpdated"></span>
-                    </div>
-                    <div class="announcement-body" id="announcementBody"></div>
-                </div>
             </div>
         </div>
     </div>
@@ -707,10 +623,6 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- 📢 公告栏内容是 Markdown 语法，用 marked.js 转成 HTML 再显示（marked 预设允许内文
-         直接夹带原生 HTML 标签，所以管理员偶尔想用 Markdown 表达不出来的样式，直接写一段
-         HTML 也一样有效，不算失去弹性） -->
-    <script src="https://cdn.jsdelivr.net/npm/marked@18.0.13/lib/marked.umd.js"></script>
     <script>
         let bookingRecords = [];
         let staticVenues = [];
@@ -793,11 +705,6 @@
             // 不再是每次打开都把系统里所有历史月份的记录一次性全部读出来
             loadRecordsForSelectedMonth(() => checkAndRender(++loadCounter));
 
-            // 📢 公告栏是独立的一块内容，跟矩阵表格的加载互不影响、不用等彼此，
-            // 所以不用挤进 TOTAL_LOADS 那个计数器，单独载入即可。
-            loadAnnouncement();
-            // 页面通常会开着让人一直看，公告文档改了之后，不用重新整理网页也能在几分钟内自动跟上
-            setInterval(loadAnnouncement, 5 * 60 * 1000);
             // 🔄 借用记录也每 5 分钟自动更新一次（以前只更新公告，开着不关的总表看不到新的借用，
             // 过了午夜"今天"那一列也不会移动）
             setInterval(refreshMatrixSilently, 5 * 60 * 1000);
@@ -811,50 +718,6 @@
             if (!initialRenderDone) return;
             if (document.getElementById('loadingOverlay').style.display === 'block') return;
             loadRecordsForSelectedMonth(renderMatrix);
-        }
-
-        // 📢 读取右侧公告栏内容（来源：Code.gs 的 getAnnouncementContent()，读取《公告栏》工作表 A2 格的 Markdown）
-        // 手写公告现在是公告栏的下半部（上半部是自动的活动预告），没内容就整块隐藏
-        function loadAnnouncement() {
-            google.script.run
-                .withSuccessHandler(renderAnnouncement)
-                .withFailureHandler(function (err) {
-                    // 读取失败：如果之前已经显示过公告，就保留原本内容，不要用错误讯息盖掉
-                    const section = document.getElementById('manualAnnouncementSection');
-                    if (!section.classList.contains('d-none')) return;
-                    document.getElementById('announcementBody').innerHTML =
-                        '<div class="ann-error">⚠️ 公告读取失败：' + escapeHtml(err && err.message ? err.message : String(
-                            err)) + '</div>';
-                    document.getElementById('announcementUpdated').textContent = '';
-                    section.classList.remove('d-none');
-                })
-                .getAnnouncementContent();
-        }
-
-        function renderAnnouncement(data) {
-            const section = document.getElementById('manualAnnouncementSection');
-            const bodyEl = document.getElementById('announcementBody');
-            const updatedEl = document.getElementById('announcementUpdated');
-
-            if (data && data.configured && data.error) {
-                bodyEl.innerHTML = '<div class="ann-error">⚠️ 读取公告内容失败：' + escapeHtml(data.error) + '</div>';
-                updatedEl.textContent = '';
-                section.classList.remove('d-none');
-                return;
-            }
-            // 没设置、或内容是空的 → 只显示活动预告
-            if (!data || !data.configured || !data.markdown || !data.markdown.trim()) {
-                bodyEl.innerHTML = '';
-                updatedEl.textContent = '';
-                section.classList.add('d-none');
-                return;
-            }
-            // ⚠️ data.markdown 是管理员写的 Markdown 原文，这里用 marked.js 转成 HTML 再显示——
-            // marked 预设允许内文夹带原生 HTML 标签直接通过，所以效果上跟"信任的 HTML"是同一回事，
-            // 只是这张工作表本来就只有信任的管理员能编辑，风险等级没变
-            bodyEl.innerHTML = marked.parse(data.markdown);
-            updatedEl.textContent = data.updated ? ('更新于 ' + data.updated) : '';
-            section.classList.remove('d-none');
         }
 
         // 🎭 活动预告只看这三个礼堂。场地编号或名称"包含"其中一个名字就算（跟 Code.gs 的
