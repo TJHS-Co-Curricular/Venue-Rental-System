@@ -32,6 +32,7 @@
 Code.js             后端主体（线上叫 Code.gs）：路由、权限、CRUD、冲突检测、整批编辑、日志、缓存、公告、电视看板资料、维护工具
 Cleanup.js          定期清理（线上叫 Cleanup.gs）：回收站/操作日志、过期借用月份表、触发器安装
 Export.js           年度矩阵导出（线上叫 Export.gs）：exportYearMatrix(year) 产生新的 Google 试算表
+Menu.js             试算表上方「🏛️ 场地系统」菜单（线上叫 Menu.gs）：onOpen + menu* 函数
 Admin.html          管理端（矩阵、借用 / 特殊状态表单、整批编辑、特殊状态记录）
 Table.html          矩阵总表 + 右侧公告栏（自动活动预告）
 Viewver.html        日历视图（FullCalendar）。文件名就是 Viewver（历史拼写），不要改
@@ -78,6 +79,7 @@ clasp login                      # 要用学校账号 zjchong@tsunjin.edu.my 登
 node --check Code.js
 node --check Cleanup.js
 node --check Export.js
+node --check Menu.js
 # HTML 的内联 <script>：抽出来用 new Function() 检查（见下方「测试」）
 
 # 推送到 Apps Script（会让线上项目变成本地文件夹的样子）
@@ -99,8 +101,8 @@ clasp deploy -i AKfycbysW08R9szQRi7xvvdto4MPPV2DsxSWnvtUr4-u2hlR8Pg4_a4q5Go4Eg4d
 
 1. **不要用「新增部署」更新程序**：会产生新网址，旧网址和电视看板继续跑旧代码。一律编辑原部署（ID `AKfycbysW08R…`）。
 2. **不要 `clasp pull`**：会用线上版本覆盖本地还没推上去的修改。`clasp push` 会删掉线上有、本地没有的文件。
-3. **文件名不能改**：`Viewver.html`（拼法就是这样，`PUBLIC_PAGES` 引用它）；`Code` / `Cleanup` / `Export` / `Admin` / `Table` / `TVBoard` 都被代码引用。
-4. **函数名 `cleanupOldTrashAndAuditLogs` 不能改**：已安装的定时触发器绑定这个名字。`onEdit` 是简易触发器，整个项目只能有一个。
+3. **文件名不能改**：`Viewver.html`（拼法就是这样，`PUBLIC_PAGES` 引用它）；`Code` / `Cleanup` / `Export` / `Menu` / `Admin` / `Table` / `TVBoard` 都被代码引用。
+4. **函数名 `cleanupOldTrashAndAuditLogs` 不能改**：已安装的定时触发器绑定这个名字。`onEdit`、`onOpen`（在 `Menu.gs`）是简易触发器，整个项目各只能有一个。
 5. **工作表名称和表头文字不能改**：《场地编号》《特殊状态》《公告栏》《已删除记录(回收站)》《操作日志》、月份表名 `yyyy-MM`、`HEADERS` 的栏名。《场地编号》A 栏 = 场地编号、B 栏 = 场地名称是**按位置**读的。
 6. **删除特殊状态不能用 `deleteRow()`**：同一行 A 栏的状态定义会一起被删掉。只能 `getRange(行, 3, 1, 8).deleteCells(ROWS)`。
 7. **所有写入都用 `appendRowsAsText_()`**（先设 `@` 纯文本再写），不要用 `appendRow()` / 直接 `setValues()` 写使用者资料。
@@ -188,6 +190,7 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 | 拥有者维护 | 第一行 `requireOwner_()`（`getActiveUser() === getEffectiveUser()`，只有拥有者本人在编辑器运行才成立） | `migrateAllSheetsToSplitTimeSchema`、`fixTimeColumnFormatting`、`clearConfigCache`、`cleanupOldBookingMonthSheets`、`installMonthlyCleanupTrigger`、`uninstallMonthlyCleanupTrigger` |
 | 定时触发器入口 | `isGenuineTriggerEvent_(e, 名称)` 比对 `e.triggerUid` 是项目里真实存在的触发器，否则退回 `requireOwner_()`。**函数名不能改**（已安装的触发器绑定这个名字） | `cleanupOldTrashAndAuditLogs(e)` |
 | 公开读取 | 不需白名单，只读 | `getVenuesFromSheet`、`getUnitsFromSheet`、`getUnitColorMap`、`getSpecialStatusesFromSheet`、`getHolidaySettings`、`readRecordsForMonth`、`readRecordsForRange`、`readSpecialStatusForMonth`、`readSpecialStatusForRange`、`readSpecialStatusList`、`getTvBoardWeekData`、`getAnnouncementContent`、`getWebAppUrl` |
+| 试算表菜单 | 菜单要叫得到所以公开；第一行 `requireAdminAccess()`。以**按的那个人**的身份执行（不是部署者），`requireOwner_()` 在这里挡不住其他编辑者，所以拥有者维护函数**不放进菜单**。从浏览器呼叫时 `SpreadsheetApp.getUi()` 会报错，没有作用 | `onOpen`、`menuExportYearMatrix`、`menuOpenPages`、`menuClearConfigCache` |
 | 公开但无害（历史原因没加 `_`） | 浏览器叫得到，但不会写入或泄漏管理资讯 | `requireAdminAccess`（只回传访问者自己的 email，不是管理员就报错）、`onEdit`（简易触发器；从浏览器呼叫时传不进真正的表格范围，会被 `try/catch` 安静跳过） |
 | 私有辅助 | **名字以 `_` 结尾**，`google.script.run` 呼叫不到 | 所有会写表格、建工作表、或泄漏资讯的辅助函数 |
 
@@ -269,6 +272,12 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 - 事件区块用绝对定位按分钟换算像素（同场地同时段不会重叠，所以不需要并排排版）。07:00 与 22:00 标签分别 `translateY(0)` / `translateY(-100%)`，避免被裁掉。
 - 特殊状态颜色用每笔的 `s.color`，写进该栏的 `--special-tint`。
 - 每 5 分钟刷新（`boardRequestInFlight` 防叠加，失败保留画面并 1 分钟后重试）；每 6 小时 `safeReload()`：网络正常且 `getWebAppUrl()` 叫得到才 `location.reload()`，否则 10 分钟后再试。
+
+## 试算表菜单（Menu.gs）
+
+- 简易触发器 `onOpen` 建「🏛️ 场地系统」菜单：导出年度矩阵（`ui.prompt` 问年份 → `exportYearMatrix` → 对话框给连结）、打开页面（连结用写死的 `MENU_WEB_APP_URL` = 原部署 `/exec`，菜单里 `ScriptApp.getService().getUrl()` 不一定是正式网址；**部署 ID 变了要一起改**）、清除设定缓存。
+- 用到 `SpreadsheetApp.getUi()` / `showModalDialog`，项目多了 `script.container.ui` 权限：新增权限后拥有者要重新授权一次，网页应用才会正常。
+- 从菜单导出时执行身份是按的人，所以文件在他自己的 Drive，`isOwner_()` 为真、不会 `addEditor`。
 
 ## 年度矩阵导出（Export.gs）
 
