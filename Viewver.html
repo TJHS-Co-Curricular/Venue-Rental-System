@@ -312,7 +312,7 @@
         .replace(/'/g, '&#039;');
     }
 
-    let specialStatusColorMap = new Map(); // 🚧 状态名 -> "#rrggbb"，来自《特殊状态》表 A 列的手动列出+上色
+    let specialStatusColorMap = new Map(); // 🚧 状态名 -> "#rrggbb"，来自《场地编号》【状态】栏
     let unitColorReady = Promise.resolve();
 
     // 🏖️ 《场地编号》表的假期设定（每年通用的 [{month, start, end}]），只在打开页面时拉一次；

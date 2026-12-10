@@ -731,7 +731,7 @@
         checkAndRender(++loadCounter);
       }).getUnitColorMap();
 
-      // 🚧 拉取《特殊状态》表 A 列的"状态类型定义"（手动列出+上色），做图例跟矩阵染色用
+      // 🚧 拉取状态种类和颜色（《场地编号》【状态】栏），做图例跟矩阵染色用
       google.script.run.withSuccessHandler(function (list) {
         specialStatusColorList = list || [];
         renderSpecialStatusLegend();

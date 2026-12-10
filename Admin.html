@@ -684,6 +684,11 @@
                   </div>
                 </div>
                 <div class="small text-muted mt-1" id="dateSummary"></div>
+                <!-- 蓝框里有借用 / 特殊状态时才出现：一次删掉选中范围的全部 -->
+                <div id="rangeDeleteBox" class="d-none mt-1">
+                  <button type="button" class="btn btn-outline-danger btn-xs" id="rangeDeleteBtn"></button>
+                  <span class="small text-muted ms-1" id="rangeDeleteNote"></span>
+                </div>
               </div>
               <div id="recurGroup">
                 <div class="form-check form-switch small m-0">
@@ -1038,7 +1043,7 @@
     });
 
     // 🚧 特殊状态：跟一般借用记录（venueOptions/globalSelectedVenues 共用左侧场地勾选）分开的独立小流程
-    let specialStatusTypes = []; // [{name, color}]，来自《特殊状态》表 A 列的手动列出+上色
+    let specialStatusTypes = []; // [{name, color, legacy?}]，来自《场地编号》【状态】栏；legacy = 只给旧记录上色，不显示成按钮
     let selectedSpecialStatuses = new Set(); // 目前打勾选中的状态名称
 
     function loadSpecialStatusTypes() {
@@ -1058,11 +1063,12 @@
     function renderSpecialStatusChips() {
       const container = document.getElementById('specialStatusChips');
       container.innerHTML = '';
-      if (specialStatusTypes.length === 0) {
-        container.innerHTML = '<div class="text-muted small">《特殊状态》表 A 列还没有列出任何状态类型，请先去表格里手动加几行（例如"维修"）。</div>';
+      const choices = specialStatusTypes.filter(s => !s.legacy);
+      if (choices.length === 0) {
+        container.innerHTML = '<div class="text-muted small">《场地编号》的【状态】栏还没有列出任何状态，请先去表格里手动加几行（例如"维修"）。</div>';
         return;
       }
-      specialStatusTypes.forEach(s => {
+      choices.forEach(s => {
         const isChecked = selectedSpecialStatuses.has(s.name);
         const chip = document.createElement('span');
         chip.className = 'status-chip' + (isChecked ? ' status-checked' : '');
@@ -1955,6 +1961,7 @@
       }
       document.getElementById('formTitle').className =
         'card-header fw-bold ' + (isStatus ? 'bg-warning text-dark' : 'bg-primary text-white');
+      updateRangeDeleteButton(); // 借用 / 特殊状态分页的删除按钮内容不同
     }
 
     // 已选场地 → 小标签（✕ 拿掉一个）。场地很多时只列前 12 个
@@ -2347,6 +2354,7 @@
       if (!body) return;
       renderSelectedVenueChips();
       updateDateSummary();
+      updateRangeDeleteButton();
       const start = document.getElementById('useDate').value;
       const editing = !!document.getElementById('recordId').value;
       const end = (!editing && document.getElementById('endDate').value) || start;
@@ -2358,6 +2366,119 @@
         td.classList.toggle('am-selected', on);
       });
     }
+
+    // ===== 🗑️ 删除蓝框范围（2026-12-02）=====
+    // 借用分页：删除蓝框里的借用记录（只算矩阵正在看的这个月，其他月份看不到就不删）；
+    // 特殊状态分页：取消蓝框里的特殊状态（特殊状态清单是全部月份，所以不受月份限制）。
+    // 正在编辑记录时不出现（那时蓝框是正在修改的记录，不是选取范围）
+    const RANGE_DELETE_LIMIT = 500; // 一次删太多会超过 Apps Script 6 分钟的执行时间
+
+    function isoDow(iso) {
+      const p = String(iso).split('-').map(Number);
+      return new Date(p[0], p[1] - 1, p[2]).getDay();
+    }
+
+    function collectRangeDeleteTargets() {
+      const start = document.getElementById('useDate').value;
+      if (!start || isEditMode || batchEdit || globalSelectedVenues.size === 0) return null;
+      if (document.getElementById('recordId').value) return null;
+      const end = document.getElementById('endDate').value || start;
+      if (end < start) return null;
+      const recurOn = document.getElementById('recurModeCheckbox').checked && recurSelectedWeekdays.size > 0;
+      const isStatus = formMode === 'status';
+      let outside = false;
+      let from = start, to = end;
+      if (!isStatus) {
+        const mStart = matrixMonth + '-01';
+        const mEnd = matrixMonth + '-31';
+        outside = from < mStart || to > mEnd;
+        if (from < mStart) from = mStart;
+        if (to > mEnd) to = mEnd;
+      }
+      const inRange = (venue, date) => !!date && globalSelectedVenues.has(String(venue || '').trim()) &&
+        date >= from && date <= to && (!recurOn || recurSelectedWeekdays.has(isoDow(date)));
+      const items = isStatus
+        ? specialStatusAll.filter(x => inRange(x.venueCode, x.date))
+        : matrixRecords.filter(r => inRange(r.场地, r.使用日期));
+      return { isStatus, items, outside };
+    }
+
+    function updateRangeDeleteButton() {
+      const box = document.getElementById('rangeDeleteBox');
+      if (!box) return;
+      const t = collectRangeDeleteTargets();
+      if (!t || t.items.length === 0) {
+        box.classList.add('d-none');
+        return;
+      }
+      box.classList.remove('d-none');
+      document.getElementById('rangeDeleteBtn').textContent = t.isStatus
+        ? `🗑️ 取消蓝框里的 ${t.items.length} 笔特殊状态`
+        : `🗑️ 删除蓝框里的 ${t.items.length} 笔借用`;
+      document.getElementById('rangeDeleteNote').textContent =
+        t.outside ? `（只算矩阵正在看的 ${matrixMonth}）` : '';
+    }
+
+    function deleteSelectedRange() {
+      if (writeInFlight) return;
+      const t = collectRangeDeleteTargets();
+      if (!t || t.items.length === 0) return;
+      const n = t.items.length;
+      if (n > RANGE_DELETE_LIMIT) {
+        alert(`蓝框里有 ${n} 笔，一次最多删 ${RANGE_DELETE_LIMIT} 笔（太多会超过系统的执行时间）。请把范围分成几次删除。`);
+        return;
+      }
+      const venues = new Set();
+      const dates = [];
+      const groups = new Map();
+      t.items.forEach(x => {
+        venues.add(String((t.isStatus ? x.venueCode : x.场地) || '').trim());
+        dates.push(t.isStatus ? x.date : x.使用日期);
+        const label = t.isStatus ? `🚧 ${x.status}` : `「${x.活动 || '无活动'}」（${x.单位 || '-'}）`;
+        groups.set(label, (groups.get(label) || 0) + 1);
+      });
+      dates.sort();
+      const range = dates[0] === dates[dates.length - 1] ? dates[0] : `${dates[0]} 至 ${dates[dates.length - 1]}`;
+      const lines = Array.from(groups.entries()).sort((a, b) => b[1] - a[1]);
+      const shown = lines.slice(0, 8).map(([label, c]) => `  ${label} × ${c}`);
+      if (lines.length > 8) shown.push(`  …还有 ${lines.length - 8} 种`);
+      const what = t.isStatus ? '取消' : '删除';
+      const kind = t.isStatus ? '特殊状态' : '借用';
+      const tail = t.isStatus ? '' : '\n\n删除的记录会存进回收站。';
+      if (!confirm(`确定要${what}蓝框里的 ${n} 笔${kind}吗？\n\n${venues.size} 个场地，${range}\n${shown.join('\n')}${tail}`)) return;
+
+      if (t.isStatus) {
+        const ids = t.items.map(x => x.id);
+        if (!beginWrite(`正在取消 ${n} 笔特殊状态...`)) return;
+        google.script.run
+          .withSuccessHandler(function (res) {
+            endWrite();
+            showToast(`✅ 已取消 ${res && res.count != null ? res.count : n} 笔特殊状态`);
+            loadSpecialStatusList();
+          })
+          .withFailureHandler(function (err) {
+            endWrite();
+            alert(formatOpError(err));
+          })
+          .deleteSpecialStatusEntries(ids);
+        return;
+      }
+      const ids = t.items.map(r => r.ID);
+      const months = Array.from(new Set(t.items.map(recordMonthKey).filter(Boolean)));
+      if (!beginWrite(`正在删除 ${n} 笔借用...`)) return;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          endWrite();
+          afterRecordsDeleted(ids, res);
+        })
+        .withFailureHandler(function (err) {
+          endWrite();
+          alert(formatOpError(err));
+        })
+        .batchDeleteRecords(ids, months);
+    }
+
+    document.getElementById('rangeDeleteBtn').addEventListener('click', deleteSelectedRange);
 
     function paintMatrixDrag() {
       const body = document.getElementById('matrixBody');

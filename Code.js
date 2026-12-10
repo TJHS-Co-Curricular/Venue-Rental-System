@@ -13,13 +13,25 @@ const PUBLIC_PAGES = {
   tv: { file: "TVBoard", title: "场地借用电视看板" },
 };
 
+// 🖼️ 网页图标：Apps Script 网页外层是 Google 的页面，HTML 里的 <link rel="icon"> 没有作用，
+// 只能用 setFaviconUrl() 给一个公开网址。图标文件是仓库根目录的 favicon.ico（scripts/make_favicon.py 产生），
+// 经 jsDelivr 从 GitHub main 分支取用：要推上 main 才看得到；换图后 jsDelivr 最多 7 天才更新
+const FAVICON_URL = "https://cdn.jsdelivr.net/gh/TJHS-Co-Curricular/Venue-Rental-System@main/favicon.ico";
+
+function withFavicon_(output) {
+  try {
+    return output.setFaviconUrl(FAVICON_URL);
+  } catch (e) {
+    return output; // 图标设不上也不能让页面打不开
+  }
+}
+
 function doGet(e) {
   const page = e && e.parameter && e.parameter.page ? String(e.parameter.page) : "admin";
 
   const publicPage = PUBLIC_PAGES[page];
   if (publicPage) {
-    return HtmlService.createTemplateFromFile(publicPage.file)
-      .evaluate()
+    return withFavicon_(HtmlService.createTemplateFromFile(publicPage.file).evaluate())
       .setTitle(publicPage.title)
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
@@ -29,7 +41,7 @@ function doGet(e) {
   // 结果 ?page=xxx 这种网址会跳过白名单直接显示管理端画面。
   const userEmail = Session.getActiveUser().getEmail();
   if (!checkAdminWhitelist_(userEmail)) {
-    return HtmlService.createHtmlOutput(
+    return withFavicon_(HtmlService.createHtmlOutput(
       "<div style='text-align:center; padding-top:60px; font-family:\"Segoe UI\",Arial,sans-serif; color:#333;'>" +
         "<h2 style='color:#c00000; font-weight:bold;'>🔒 访问被拒绝 (Unauthorized Access)</h2>" +
         "<p style='margin-top:20px; font-size:15px;'>您的谷歌账户：<b style='color:#0056b3;'>" +
@@ -37,13 +49,12 @@ function doGet(e) {
         "</b> 不在合法的管理员白名单中。</p>" +
         "<p style='color:#666; font-size:13px; margin-top:30px;'>※ 若您拥有管理权限，请联系系统创建者在《场地编号》工作表的【管理员邮箱】列中追加您的账号。</p>" +
         "</div>",
-    )
+    ))
       .setTitle("拒绝访问")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
 
-  return HtmlService.createTemplateFromFile("Admin")
-    .evaluate()
+  return withFavicon_(HtmlService.createTemplateFromFile("Admin").evaluate())
     .setTitle("场地借用管理系统")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
@@ -441,33 +452,62 @@ function lastSpecialStatusRecordRow_(sheet) {
   return 1;
 }
 
-// 🎨 读取 A 列的"状态类型定义"，逻辑跟 getUnitColorMap() 完全对应：按表格原始顺序、
-// 同名只取第一次出现的颜色、跳过默认白色/没上色的格子（回传空字串，前端会给预设样式）。
-// 跟 getUnitColorMap() 不同的地方：这里"没上色"的状态名称也要保留在清单里（回传 color:''），
-// 因为 Admin.html 的打勾清单需要显示所有可选状态，颜色只是拿来做图例/矩阵染色用。
+// 🚧 状态种类清单。维护者定（2026-12-07）：以《场地编号》的【状态】栏为准，网页的状态按钮跟着它增减。
+// 《特殊状态》表 A 列（旧的定义区）只剩两个用途：
+//   1. 【状态】栏的格子没上色时，借用 A 列同名状态的颜色；
+//   2. 【状态】栏已经没有的旧状态，以 legacy: true 接在后面：管理端不再显示成按钮，但旧记录照样有颜色。
+// 【状态】栏不存在或全空时，完全照 A 列。没上色的状态也会回传（color: ''）。
 function getSpecialStatusesFromSheet() {
   try {
     return getCachedConfig_("cfg:specialTypes", () => {
-      const sheet = getOrCreateSpecialStatusSheet_();
-      const lastRow = sheet.getLastRow();
-      if (lastRow <= 1) return [];
-      const range = sheet.getRange(2, 1, lastRow - 1, 1);
-      const values = range.getValues();
-      const backgrounds = range.getBackgrounds();
-      const seen = new Set();
-      const list = [];
-      for (let i = 0; i < values.length; i++) {
-        const name = String(values[i][0] || "").trim();
-        if (!name || seen.has(name)) continue;
-        seen.add(name);
-        const color = String(backgrounds[i][0] || "").toLowerCase();
-        list.push({ name: name, color: !color || color === "#ffffff" ? "" : color });
-      }
-      return list;
+      const oldList = readStatusColumn_(getOrCreateSpecialStatusSheet_(), 1);
+      const list = readVenueSheetStatuses_();
+      if (list.length === 0) return oldList;
+      const oldColors = new Map(oldList.map((s) => [s.name, s.color]));
+      const names = new Set(list.map((s) => s.name));
+      return list
+        .map((s) => ({ name: s.name, color: s.color || oldColors.get(s.name) || "" }))
+        .concat(
+          oldList
+            .filter((s) => !names.has(s.name))
+            .map((s) => ({ name: s.name, color: s.color, legacy: true })),
+        );
     });
   } catch (err) {
     return [];
   }
+}
+
+// 《场地编号》的状态栏（表头「特殊状态」或旧的「状态」，按表头文字找，忽略空格）；没有这张表或这一栏就回传 []
+function readVenueSheetStatuses_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("场地编号");
+  if (!sheet || sheet.getLastColumn() === 0) return [];
+  const headers = sheet
+    .getRange(1, 1, 1, sheet.getLastColumn())
+    .getValues()[0]
+    .map((h) => String(h || "").replace(/\s+/g, ""));
+  let index = headers.indexOf("特殊状态");
+  if (index === -1) index = headers.indexOf("状态"); // 2026-12-07 以前的表头
+  return index === -1 ? [] : readStatusColumn_(sheet, index + 1);
+}
+
+// 读某一栏第 2 行起的状态名称 + 格子底色（按表格顺序、去重复；没上色 color: ''）
+function readStatusColumn_(sheet, col) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+  const range = sheet.getRange(2, col, lastRow - 1, 1);
+  const values = range.getValues();
+  const backgrounds = range.getBackgrounds();
+  const seen = new Set();
+  const list = [];
+  for (let i = 0; i < values.length; i++) {
+    const name = String(values[i][0] || "").trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const color = String(backgrounds[i][0] || "").toLowerCase();
+    list.push({ name: name, color: !color || color === "#ffffff" ? "" : color });
+  }
+  return list;
 }
 
 // 🚧 新增特殊状态标记：跟 createRecord() 共用同一套「日期区间 + 可选按星期重复」的日期展开逻辑，

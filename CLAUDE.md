@@ -42,6 +42,8 @@ appsscript.json     Apps Script 清单
 .gitignore          排除 .clasp.json、Claude outputs/
 .editorconfig       编辑器统一格式：UTF-8、LF、2 格空格缩进、结尾换行
 .gitattributes      换行统一 LF
+favicon.ico         网页图标（clasp 不推送；网页经 jsDelivr 从 GitHub main 取用，见 FAVICON_URL）
+scripts/make_favicon.py  用标准库重新产生 favicon.ico
 README.md           给管理员 / 部署者：设定、使用、常见问题
 CHANGELOG.md        历次改动（最新在最上面）
 CLAUDE.md           本文件
@@ -116,6 +118,10 @@ clasp deploy -i AKfycbysW08R9szQRi7xvvdto4MPPV2DsxSWnvtUr4-u2hlR8Pg4_a4q5Go4Eg4d
 13. **借用记录清理是永久删除**（保留今年 + 去年，R-CU-02 ✅ 已确认）。改 `CLEANUP_BOOKING_RETENTION_YEARS` 前先问维护者。
 14. 不要提交 `.clasp.json`。CDN 保持固定版本号，不要改成 `latest` 或不带版本的网址。
 
+## 网页图标
+
+`doGet()` 每个输出都经 `withFavicon_()` → `setFaviconUrl(FAVICON_URL)`。网页外层是 Google 的页面，HTML 里的 `<link rel="icon">` 无效，`doGet` 也不能回传图片，所以图标放在公开仓库，网址 `https://cdn.jsdelivr.net/gh/TJHS-Co-Curricular/Venue-Rental-System@main/favicon.ico`：**要推上 main 才有图**；换图后 jsDelivr 缓存最多 7 天（可到 purge.jsdelivr.net 清）。仓库改成私有的话图标会消失。
+
 ## 执行身份
 
 网页应用以部署者身份执行：所有服务（Sheets、Cache、Lock、ScriptApp）都用拥有者的权限，`Session.getEffectiveUser()` 永远是拥有者；`Session.getActiveUser()` 才是真正的访问者。所以「现在是谁」一律看 `getActiveUser()`，「是不是拥有者本人」看两者是否相同（`isOwner_()`）。
@@ -152,13 +158,13 @@ J 系统时间戳    同一次提交共享同一个值 = "同批"；修改时保
   - 「单位」：下拉选项（`readUnitsFromSheet_`）；格子底色 = 单位颜色（`readUnitColorMap_`，回传**按表格顺序的数组**，不是物件——数字形态的键会被 JS 重新排序）。字母开头的编号是学会团体，`isClubUnitCode()` 判断，不进颜色表。
   - 「管理员邮箱」「管理员姓名」：`readAdminDirectory_()` → `Map<小写 email, 姓名>`。
   - 「假期设定(月)」「开始(日期)」「结束(日期)」：`readHolidaySettings_()` → `[{month, start, end}]`。表头比对兼容全形括号；数字格可能是 `"01"` 或 `1`；只填一端当单日、开始 > 结束自动对调、月份有填但日期全空跳过。超出当月天数由前端截掉。
-- 【状态】栏目前**没有任何程序读取**。
+  - 「特殊状态」（也认旧表头「状态」；本文件其他地方简称【状态】栏）：特殊状态的种类（维护者定 2026-12-07），格子底色 = 颜色，`readVenueSheetStatuses_()`。
 
 ### 《特殊状态》（固定名）
 
 一张表分两区：
 
-- **A 栏（第 2 行起）**：状态种类定义，格子底色 = 颜色。`getSpecialStatusesFromSheet()` 回传 `[{name, color}]`（没上色 `color: ''`，仍保留在清单）。
+- **A 栏（第 2 行起）**：旧的状态种类定义。种类以《场地编号》【状态】栏为准，`getSpecialStatusesFromSheet()` 回传 `[{name, color, legacy?}]`：【状态】栏的在前（没上色就用 A 栏同名的颜色），只在 A 栏有的加 `legacy: true`（管理端不显示成按钮，只给旧记录和图例上色）。【状态】栏不存在或全空时完全照 A 栏。没上色 `color: ''`，仍保留在清单。
 - **C 栏起**：标记记录，`SPECIAL_STATUS_RECORD_HEADERS` = ID / 场地编号 / 场地名称 / 状态名称 / 使用日期 / 填写人 / 填写日期 / 系统时间戳。B 栏空着当分隔。
 - 「填写人」跟借用一样写 `getCurrentUserDisplayLabel_()`（"姓名 (email)"）。2026-12-01 以前的记录只有 email：`readSpecialStatusForRange` / `readSpecialStatusList` 用 `makeSpecialStatusFillerLabeler_()` 查管理员名单补上姓名（只改回传文字，表格不动）。
 
@@ -234,6 +240,7 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 - 整批编辑：`batchEdit = {timestamp, ids}`；`startBatchEdit()` 呼叫 `readBatch`，`fillBatchEditForm()` 把整批带进表单（场地可多选、显示结束日期/按星期重复），`inferBatchDatePattern()` 从实际日期推回"每天"或"固定星期几"；日期或"日期 × 场地"不完整时在 `#batchEditNote` 提醒会补回来。`resetForm()`、`editRow()` 会呼叫 `exitBatchEditMode()`。
 - 管理端**只有矩阵**（2026-12-01 拿掉列表；后端 `readRecordsForAdmin` 保留但网页不再呼叫）。删除/修改会带 `monthHintsForIds()` 给后端。删除后 `afterRecordsDeleted()` 处理「正在编辑的记录被删」。写入成功后一律 `refreshAfterWrite()`（= `loadMatrixMonth(true)`）。
 - 「删除整批」`deleteWholeBatch(ts)`：先 `readBatch(ts)` 读出整批（可能跨月），确认后 `batchDeleteRecords(ids, 月份)`。
+- 「删除蓝框范围」（2026-12-02，R-BK-22）：`collectRangeDeleteTargets()` 照表单的场地 × 日期（含按星期重复）挑出要删的：借用分页从 `matrixRecords`（只有矩阵这个月，范围超出就截掉并提示）、特殊状态分页从 `specialStatusAll`（全部月份）。`updateRangeDeleteButton()` 在 `updateMatrixSelectionHighlight()` 和 `applyFormModeUI()` 里呼叫，`#rangeDeleteBox` 没东西或正在编辑时藏起。`deleteSelectedRange()` 确认后走原本的 `batchDeleteRecords` / `deleteSpecialStatusEntries`；上限 `RANGE_DELETE_LIMIT`（500，前端，防止超过 6 分钟执行时间）。
 - 左边表单分页：`formMode` = `'booking' | 'status'`，`setFormMode(mode, force)` / `applyFormModeUI()`。特殊状态分页时隐藏 `#bookingFields`、拿掉 event/unit/timeStart/timeEnd 的 `required`（隐藏的必填栏会挡住表单送出），表单 submit 改走 `submitSpecialStatus()`。正在编辑时切到特殊状态要先 `confirm` 再 `resetForm()`；`editRow()`、`fillBatchEditForm()` 会 `setFormMode('booking', true)`。
 - 已选场地显示成小标签 `renderSelectedVenueChips()`（✕ 拿掉），原本的场地方块收在 `#venuePicker`（`toggleVenuePicker()`）。日期摘要 `updateDateSummary()`。这两个都在 `updateMatrixSelectionHighlight()` 开头呼叫，所以表单任何改动都会同步。单笔编辑时隐藏 `#endDateGroup` 和 `#recurGroup`。
 - 「填写日期」是隐藏的 `#fillDate` + 底部小字 `#fillDateText`；「填写人」在 `<details id="moreFields">`。
