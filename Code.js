@@ -14,9 +14,9 @@ const PUBLIC_PAGES = {
 };
 
 // 🖼️ 网页图标：Apps Script 网页外层是 Google 的页面，HTML 里的 <link rel="icon"> 没有作用，
-// 只能用 setFaviconUrl() 给一个公开网址。图标文件是仓库根目录的 favicon.ico（scripts/make_favicon.py 产生），
-// 经 jsDelivr 从 GitHub main 分支取用：要推上 main 才看得到；换图后 jsDelivr 最多 7 天才更新
-const FAVICON_URL = "https://cdn.jsdelivr.net/gh/TJHS-Co-Curricular/Venue-Rental-System@main/favicon.ico";
+// 只能用 setFaviconUrl() 给一个公开网址。图标统一放在公开仓库 TJHS-Co-Curricular/CCA-LOGO
+// 的 CCA-VENUE/favicon.ico（维护者定 2026-12-10）：在那里换图推上 main，几分钟后生效，不用重新部署
+const FAVICON_URL = "https://raw.githubusercontent.com/TJHS-Co-Curricular/CCA-LOGO/refs/heads/main/CCA-VENUE/favicon.ico";
 
 function withFavicon_(output) {
   try {

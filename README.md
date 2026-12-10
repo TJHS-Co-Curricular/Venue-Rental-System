@@ -52,7 +52,7 @@
 
 ### 网页图标
 
-浏览器分页上的小图标是项目根目录的 `favicon.ico`，网页从 GitHub 的 `main` 分支读取，**改了图标要推上 main 才会更新**（最多 7 天）。要换颜色或图形：改 `scripts/make_favicon.py`，执行 `python scripts/make_favicon.py`。
+浏览器分页上的小图标读的是 GitHub 仓库 **TJHS-Co-Curricular/CCA-LOGO** 里的 `CCA-VENUE/favicon.ico`。要换图标：在那个仓库换掉这个文件、推上 main，几分钟后生效，**不用重新部署**。文件名和位置不能改，那个仓库也要保持公开。本项目里的 `favicon.ico` 只是原稿（用 `python scripts/make_favicon.py` 产生）。
 
 ### 不要手动改的工作表
 
