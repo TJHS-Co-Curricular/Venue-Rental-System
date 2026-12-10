@@ -42,8 +42,8 @@ appsscript.json     Apps Script 清单
 .gitignore          排除 .clasp.json、Claude outputs/
 .editorconfig       编辑器统一格式：UTF-8、LF、2 格空格缩进、结尾换行
 .gitattributes      换行统一 LF
-favicon.ico         网页图标的原稿（网页实际读 CCA-LOGO 仓库那一份，见 FAVICON_URL；clasp 不推送）
-scripts/make_favicon.py  用标准库重新产生 favicon.ico
+favicon*.ico/.png   网页图标的原稿：favicon = 管理端、favicon-table = 矩阵总表、favicon-view = 日历（网页实际读 CCA-LOGO 仓库那一份，见 FAVICON_BASE_URL；clasp 不推送）
+scripts/make_favicon.py  用标准库重新产生上面这些图标
 README.md           给管理员 / 部署者：设定、使用、常见问题
 CHANGELOG.md        历次改动（最新在最上面）
 CLAUDE.md           本文件
@@ -120,7 +120,7 @@ clasp deploy -i AKfycbysW08R9szQRi7xvvdto4MPPV2DsxSWnvtUr4-u2hlR8Pg4_a4q5Go4Eg4d
 
 ## 网页图标
 
-`doGet()` 每个输出都经 `withFavicon_()` → `setFaviconUrl(FAVICON_URL)`。网页外层是 Google 的页面，HTML 里的 `<link rel="icon">` 无效，`doGet` 也不能回传图片，所以图标放在公开仓库 `TJHS-Co-Curricular/CCA-LOGO` 的 `CCA-VENUE/favicon.ico`（维护者定 2026-12-10），网址 `https://raw.githubusercontent.com/TJHS-Co-Curricular/CCA-LOGO/refs/heads/main/CCA-VENUE/favicon.ico`。换图 = 在 CCA-LOGO 换文件推上 main，几分钟后生效，不用重新部署；那个仓库改成私有或文件搬家，图标会消失。本项目根目录的 `favicon.ico` 只是原稿。
+`doGet()` 每个输出都经 `withFavicon_(output, 文件名)` → `setFaviconUrl(FAVICON_BASE_URL + 文件名)`：矩阵总表 `favicon-table.ico`、日历 `favicon-view.ico`（写在 `PUBLIC_PAGES` 的 `favicon`），管理端、电视看板、拒绝访问页用 `favicon.ico`。网页外层是 Google 的页面，HTML 里的 `<link rel="icon">` 无效，`doGet` 也不能回传图片，所以图标放在公开仓库 `TJHS-Co-Curricular/CCA-LOGO` 的 `CCA-VENUE/` 文件夹（维护者定 2026-12-10），网址 `https://raw.githubusercontent.com/TJHS-Co-Curricular/CCA-LOGO/refs/heads/main/CCA-VENUE/文件名`。换图 = 在 CCA-LOGO 换文件推上 main，几分钟后生效，不用重新部署；那个仓库改成私有或文件搬家，图标会消失。本项目根目录的 `favicon*.ico` / `favicon*.png` 只是原稿（`scripts/make_favicon.py` 产生）。
 
 ## 执行身份
 

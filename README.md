@@ -52,7 +52,15 @@
 
 ### 网页图标
 
-浏览器分页上的小图标读的是 GitHub 仓库 **TJHS-Co-Curricular/CCA-LOGO** 里的 `CCA-VENUE/favicon.ico`。要换图标：在那个仓库换掉这个文件、推上 main，几分钟后生效，**不用重新部署**。文件名和位置不能改，那个仓库也要保持公开。本项目里的 `favicon.ico` 只是原稿（用 `python scripts/make_favicon.py` 产生）。
+浏览器分页上的小图标读的是 GitHub 仓库 **TJHS-Co-Curricular/CCA-LOGO** 的 `CCA-VENUE/` 文件夹：
+
+| 页面 | 图标文件 | 样子 |
+|---|---|---|
+| 管理端、电视看板 | `favicon.ico` | 蓝底白色礼堂 |
+| 矩阵总表 | `favicon-table.ico` | 绿底，礼堂屋顶 + 格子 |
+| 日历 | `favicon-view.ico` | 青底，月历 + 礼堂 |
+
+要换图标：在那个仓库换掉文件、推上 main，几分钟后生效，**不用重新部署**。文件名和位置不能改，那个仓库也要保持公开。本项目里的 `favicon*.ico` / `favicon*.png` 只是原稿（用 `python scripts/make_favicon.py` 产生）。
 
 ### 不要手动改的工作表
 

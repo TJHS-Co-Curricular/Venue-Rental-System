@@ -7,20 +7,22 @@
 // 🌐 公众页面（不需要登入白名单）：page 参数 → 模板文件名 + 网页标题
 const PUBLIC_PAGES = {
   // 🔧 文件名同步：Apps Script 里的日历浏览页面文件名是 "Viewver"（历史拼写），两边要一致
-  view: { file: "Viewver", title: "场地借用日历 (浏览模式)" },
-  table: { file: "Table", title: "场地借用总表 (矩阵视图)" },
+  view: { file: "Viewver", title: "场地借用日历 (浏览模式)", favicon: "favicon-view.ico" },
+  table: { file: "Table", title: "场地借用总表 (矩阵视图)", favicon: "favicon-table.ico" },
   // 📺 电视看板：大讲堂/大礼堂/伯才堂 专用周视图，给挂在墙上的电视/显示器用
   tv: { file: "TVBoard", title: "场地借用电视看板" },
 };
 
 // 🖼️ 网页图标：Apps Script 网页外层是 Google 的页面，HTML 里的 <link rel="icon"> 没有作用，
 // 只能用 setFaviconUrl() 给一个公开网址。图标统一放在公开仓库 TJHS-Co-Curricular/CCA-LOGO
-// 的 CCA-VENUE/favicon.ico（维护者定 2026-12-10）：在那里换图推上 main，几分钟后生效，不用重新部署
-const FAVICON_URL = "https://raw.githubusercontent.com/TJHS-Co-Curricular/CCA-LOGO/refs/heads/main/CCA-VENUE/favicon.ico";
+// 的 CCA-VENUE/ 文件夹（维护者定 2026-12-10）：在那里换图推上 main，几分钟后生效，不用重新部署。
+// 矩阵总表、日历各有自己的图标（PUBLIC_PAGES 的 favicon），其他页面用 favicon.ico
+const FAVICON_BASE_URL = "https://raw.githubusercontent.com/TJHS-Co-Curricular/CCA-LOGO/refs/heads/main/CCA-VENUE/";
+const FAVICON_DEFAULT = "favicon.ico";
 
-function withFavicon_(output) {
+function withFavicon_(output, fileName) {
   try {
-    return output.setFaviconUrl(FAVICON_URL);
+    return output.setFaviconUrl(FAVICON_BASE_URL + (fileName || FAVICON_DEFAULT));
   } catch (e) {
     return output; // 图标设不上也不能让页面打不开
   }
@@ -31,7 +33,7 @@ function doGet(e) {
 
   const publicPage = PUBLIC_PAGES[page];
   if (publicPage) {
-    return withFavicon_(HtmlService.createTemplateFromFile(publicPage.file).evaluate())
+    return withFavicon_(HtmlService.createTemplateFromFile(publicPage.file).evaluate(), publicPage.favicon)
       .setTitle(publicPage.title)
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
