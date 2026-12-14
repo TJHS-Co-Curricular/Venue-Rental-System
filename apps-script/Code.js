@@ -137,7 +137,7 @@ function getWebAppUrl() {
  * 所有顶层函数都能被浏览器的 google.script.run 直接呼叫，页面层的白名单挡不住
  * 有人在控制台直接呼叫 createRecord(...)，所以校验必须钉在写入函数本身。
  */
-function requireAdminAccess() {
+function requireAdmin_() {
   const email = Session.getActiveUser().getEmail();
   if (!checkAdminWhitelist_(email)) {
     throw new Error(
@@ -147,6 +147,12 @@ function requireAdminAccess() {
     );
   }
   return email;
+}
+
+// 旧名字（2026-12-15 以前叫这个）：只回传访问者自己的 email，不是管理员就报错，浏览器叫到也无害。
+// 程序里一律用 requireAdmin_()。
+function requireAdminAccess() {
+  return requireAdmin_();
 }
 
 // 🔐 只有脚本拥有者本人（在 Apps Script 编辑器里手动运行）才能执行的维护函数用这个检查。
@@ -363,8 +369,8 @@ function parseIsoDate_(str, label) {
 // 借用时间必须是 "HH:mm"，而且结束要晚于开始。以前结束早于开始（例如 14:00–13:00）
 // 会被直接存进去、还会跳过冲突检测，之后同时段的借用也拦不住。
 function validateTimeRange_(timeStart, timeEnd) {
-  const s = timeStrToMinutes(timeStart);
-  const e = timeStrToMinutes(timeEnd);
+  const s = timeStrToMinutes_(timeStart);
+  const e = timeStrToMinutes_(timeEnd);
   if (s === null || e === null) {
     throw new Error("⛔ 借用时间格式不正确，请重新选择开始与结束时间。");
   }
@@ -538,7 +544,7 @@ function readStatusColumn_(sheet, col) {
 // 也不需要时间段——一整天算。可以一次勾选多个场地 × 多个状态，会展开成每个场地/每天/每个
 // 状态各一行。
 function createSpecialStatusEntries(payload) {
-  const operatorEmail = requireAdminAccess(); // 🛡️ 写入前强制校验管理员白名单
+  const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   if (!payload) throw new Error("⛔ 没有收到要提交的资料。");
   const venues = uniqueNonEmpty_(payload.venues);
   const statusNames = uniqueNonEmpty_(payload.statusNames);
@@ -560,11 +566,11 @@ function createSpecialStatusEntries(payload) {
   return withScriptLock_(() => {
     const sheet = getOrCreateSpecialStatusSheet_();
     const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
-    const formattedFillDate = formatDateStr(todayIso_());
+    const formattedFillDate = formatDateStr_(todayIso_());
 
     const rowsToAppend = [];
     dates.forEach((dateString) => {
-      const formattedUseDate = formatDateStr(dateString);
+      const formattedUseDate = formatDateStr_(dateString);
       venues.forEach((venueCode) => {
         statusNames.forEach((statusName) => {
           rowsToAppend.push([
@@ -633,7 +639,7 @@ function readSpecialStatusForRange(startDateStr, endDateStr) {
     const results = [];
     for (let i = 0; i < data.length; i++) {
       if (!String(data[i][idIdx] || "").trim()) continue;
-      const dateVal = normalizeDateToISO(data[i][dateIdx]);
+      const dateVal = normalizeDateToISO_(data[i][dateIdx]);
       if (!dateVal || dateVal < startDateStr || dateVal > endDateStr) continue;
       const statusName = String(data[i][statusIdx] || "").trim();
       if (!statusName) continue;
@@ -673,6 +679,7 @@ function readSpecialStatusForMonth(monthKey) {
 // 管理端用：列出所有特殊状态标记记录（不分月份，本来量就不大），按日期新到旧排序，
 // 给 Admin.html 一个简单的清单可以查看/删除已经不需要的标记（例如维修完了要取消状态）
 function readSpecialStatusList() {
+  requireAdmin_(); // 回传填写人（含 email），只给管理员
   try {
     const sheet = getOrCreateSpecialStatusSheet_();
     const data = readSpecialStatusRecordBlock_(sheet).data;
@@ -692,7 +699,7 @@ function readSpecialStatusList() {
         venueCode: String(data[i][venueIdx] || "").trim(),
         venueName: String(data[i][venueNameIdx] || "").trim(),
         status: String(data[i][statusIdx] || "").trim(),
-        date: normalizeDateToISO(data[i][dateIdx]),
+        date: normalizeDateToISO_(data[i][dateIdx]),
         filler: fillerLabel(data[i][fillerIdx]),
       });
     }
@@ -707,7 +714,7 @@ function readSpecialStatusList() {
 // ⚠️ 只删"标记记录区"（C 列开始那一块）的格子、下方往上补，不能用 deleteRow() 删整行——
 // 整行删除会连同同一行 A 列的"状态类型定义"（例如"维修"跟它的颜色）一起删掉。
 function deleteSpecialStatusEntries(ids) {
-  const operatorEmail = requireAdminAccess(); // 🛡️ 写入前强制校验管理员白名单
+  const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   if (!ids || ids.length === 0) return { success: true, count: 0 };
   return withScriptLock_(() => {
     const sheet = getOrCreateSpecialStatusSheet_();
@@ -740,7 +747,7 @@ function logSpecialStatusAudit_(actionType, operatorEmail, summaryText) {
   }
 }
 
-function normalizeDateToISO(val) {
+function normalizeDateToISO_(val) {
   if (val === null || val === undefined) return "";
   if (val instanceof Date)
     return Utilities.formatDate(val, Session.getScriptTimeZone(), "yyyy-MM-dd");
@@ -794,7 +801,7 @@ function normalizeDateToISO(val) {
 // 🏷️ 判断一个"单位"编号是不是"学会团体"（例如 "A-摄影学会"、"E-辩论学会"，用纯字母开头编号），
 // 跟"学校行政团体"（例如 "01-校长室"、"10-总务处"，用数字编号）区分开。矩阵总表的单位颜色
 // 功能目前只服务学校行政团体，学会团体不需要在矩阵总表出现颜色/图例。
-function isClubUnitCode(unitName) {
+function isClubUnitCode_(unitName) {
   const trimmed = String(unitName || "").trim();
   if (!trimmed) return false;
   const dashIdx = trimmed.indexOf("-");
@@ -837,7 +844,7 @@ function readUnitColorMap_() {
     for (let i = 0; i < values.length; i++) {
       const unitName = String(values[i][0]).trim();
       if (!unitName || seen.has(unitName)) continue;
-      if (isClubUnitCode(unitName)) continue; // 🆕 学会团体不需要显示在矩阵总表
+      if (isClubUnitCode_(unitName)) continue; // 🆕 学会团体不需要显示在矩阵总表
       const color = String(backgrounds[i][0] || "").toLowerCase();
       // 跳过默认白色/无填色的格子，避免把"没特别设色"的单位也强制染成白底
       if (!color || color === "#ffffff") continue;
@@ -980,7 +987,7 @@ function readUnitsFromSheet_() {
 }
 
 // 把工作表某一行的原始值，按表头转换成前端要用的记录对象（各处读取记录共用这份逻辑）
-function rowToRecordObj(headers, rowValues) {
+function rowToRecordObj_(headers, rowValues) {
   let obj = {};
   headers.forEach((header, index) => {
     let val = rowValues[index];
@@ -994,10 +1001,10 @@ function rowToRecordObj(headers, rowValues) {
             )
           : String(val);
     } else if (header === "使用日期" || header === "填写日期") {
-      obj[header] = normalizeDateToISO(val);
+      obj[header] = normalizeDateToISO_(val);
     } else if (header === "时间(开始)" || header === "时间(结束)") {
       // 🔧 时间栏位如果被表格自动转成了 Date，这里洗回干净的 "HH:mm" 字符串
-      obj[header] = cellTimeToString(val);
+      obj[header] = cellTimeToString_(val);
     } else {
       obj[header] = val === null || val === undefined ? "" : String(val);
     }
@@ -1032,7 +1039,7 @@ const ADMIN_RANGE_MONTHS_BACK = { recent: 3, year: 12, all: null };
 // 现在预设只读"3 个月前的那个月"到未来所有月份（rangeKey = "recent"），想查更早的记录
 // 可以在管理端切换成"最近 12 个月"或"全部"。
 function readRecordsForAdmin(rangeKey) {
-  requireAdminAccess();
+  requireAdmin_();
   const monthsBack = Object.prototype.hasOwnProperty.call(ADMIN_RANGE_MONTHS_BACK, rangeKey)
     ? ADMIN_RANGE_MONTHS_BACK[rangeKey]
     : ADMIN_RANGE_MONTHS_BACK.recent;
@@ -1058,7 +1065,7 @@ function readRecordsForAdmin(rangeKey) {
     if (!headers || headers[0] !== "ID") return;
     for (let i = 1; i < data.length; i++) {
       if (!String(data[i][0] || "").trim()) continue;
-      allRecords.push(rowToRecordObj(headers, data[i]));
+      allRecords.push(rowToRecordObj_(headers, data[i]));
     }
   });
   return allRecords;
@@ -1079,7 +1086,7 @@ function readRecordsForMonth(monthKey) {
     const records = [];
     for (let i = 1; i < data.length; i++) {
       if (!String(data[i][0] || "").trim()) continue;
-      records.push(rowToRecordObj(headers, data[i]));
+      records.push(rowToRecordObj_(headers, data[i]));
     }
     return records;
   } catch (err) {
@@ -1120,7 +1127,7 @@ function readRecordsForRange(startDateStr, endDateStr) {
           if (headers && headers[0] === "ID") {
             for (let i = 1; i < data.length; i++) {
               if (!String(data[i][0] || "").trim()) continue;
-              const rec = rowToRecordObj(headers, data[i]);
+              const rec = rowToRecordObj_(headers, data[i]);
               // 月份工作表整月都在，但只保留真正落在所请求区间内的那些行
               if (
                 rec.使用日期 &&
@@ -1229,7 +1236,7 @@ function getTvBoardWeekData() {
   }
 }
 
-function formatDateStr(dateStr) {
+function formatDateStr_(dateStr) {
   if (!dateStr) return "";
   const parts = dateStr.split("-");
   if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
@@ -1294,15 +1301,15 @@ function buildTrashRow_(headers, rowValues, operatorEmail) {
   const hasSplitTime = headers.indexOf("时间(开始)") > -1 && headers.indexOf("时间(结束)") > -1;
   const legacyTimeIdx = headers.indexOf("时间");
   const legacySplit =
-    !hasSplitTime && legacyTimeIdx > -1 ? legacyTimeStringToStartEnd(rowValues[legacyTimeIdx]) : null;
-  const obj = rowToRecordObj(headers, rowValues);
+    !hasSplitTime && legacyTimeIdx > -1 ? legacyTimeStringToStartEnd_(rowValues[legacyTimeIdx]) : null;
+  const obj = rowToRecordObj_(headers, rowValues);
   const alignedRow = HEADERS.map((h) => {
     if (legacySplit && h === "时间(开始)") return legacySplit.start;
     if (legacySplit && h === "时间(结束)") return legacySplit.end;
     const idx = headers.indexOf(h);
     if (idx === -1) return "";
     // 日期栏位统一存成 d/M/yyyy 文字（原值可能已被表格转成 Date）
-    if (h === "使用日期" || h === "填写日期") return formatDateStr(obj[h]);
+    if (h === "使用日期" || h === "填写日期") return formatDateStr_(obj[h]);
     if (h === "时间(开始)" || h === "时间(结束)") return obj[h];
     return rowValues[idx];
   });
@@ -1322,7 +1329,7 @@ function buildAuditRow_(actionType, operatorEmail, rowValues, headers) {
     venueIdx > -1 ? rowValues[venueIdx] : "",
     eventIdx > -1 ? rowValues[eventIdx] : "",
     unitIdx > -1 ? rowValues[unitIdx] : "",
-    formatRowTimeDisplay(headers, rowValues),
+    formatRowTimeDisplay_(headers, rowValues),
   ];
 }
 
@@ -1338,7 +1345,7 @@ function buildAuditRow_(actionType, operatorEmail, rowValues, headers) {
 // 用这个函数把 Date 对象洗回 "HH:mm" 字符串，否则会显示成一整串很丑的 JS Date
 // toString()（例如 "Sat Dec 30 1899 06:00:00 GMT+0655 ..."），冲突检测也会因为
 // 正则匹配不到而直接放弃比对。
-function cellTimeToString(val) {
+function cellTimeToString_(val) {
   if (val === null || val === undefined || val === "") return "";
   if (val instanceof Date) {
     return Utilities.formatDate(val, Session.getScriptTimeZone(), "HH:mm");
@@ -1347,9 +1354,9 @@ function cellTimeToString(val) {
 }
 
 // 把标准的 "HH:MM" 字符串转成分钟数，格式不对就返回 null
-function timeStrToMinutes(hhmm) {
+function timeStrToMinutes_(hhmm) {
   if (!hhmm) return null;
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(cellTimeToString(hhmm)).trim());
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(cellTimeToString_(hhmm)).trim());
   if (!m) return null;
   const h = parseInt(m[1], 10),
     mi = parseInt(m[2], 10);
@@ -1360,7 +1367,7 @@ function timeStrToMinutes(hhmm) {
 // 兼容旧数据：从任意格式的组合时间文本（"14:00-16:00"、"08.00-1200"、
 // "开始:14:00 至 结束:16:00" 等）中提取出【开始/结束】分钟数，解析不出两组
 // 有效时间时返回 null（无法判断的一律不拦截，避免旧的脏数据格式把系统卡死）
-function parseTimeRangeToMinutes(timeStr) {
+function parseTimeRangeToMinutes_(timeStr) {
   if (!timeStr) return null;
   const regex = /(?:^|\D)(\d{1,2})[:.]?(\d{2})(?=\D|$)/g;
   const matches = [];
@@ -1378,7 +1385,7 @@ function parseTimeRangeToMinutes(timeStr) {
 }
 
 // 同样兼容旧数据：把组合时间文本拆成 {start, end} 两个 "HH:MM" 字符串（迁移/归档时用）
-function legacyTimeStringToStartEnd(timeStr) {
+function legacyTimeStringToStartEnd_(timeStr) {
   if (!timeStr) return { start: "", end: "" };
   const regex = /(?:^|\D)(\d{1,2})[:.]?(\d{2})(?=\D|$)/g;
   const matches = [];
@@ -1392,26 +1399,26 @@ function legacyTimeStringToStartEnd(timeStr) {
 
 // 不管一张工作表是新结构（时间(开始)/时间(结束) 两栏）还是尚未迁移的旧结构（单一"时间"栏），
 // 都能算出某一行的 {start, end} 分钟数
-function getRowTimeRangeMinutes(headers, row) {
+function getRowTimeRangeMinutes_(headers, row) {
   const startIdx = headers.indexOf("时间(开始)");
   const endIdx = headers.indexOf("时间(结束)");
   if (startIdx > -1 && endIdx > -1) {
-    const s = timeStrToMinutes(cellTimeToString(row[startIdx]));
-    const e = timeStrToMinutes(cellTimeToString(row[endIdx]));
+    const s = timeStrToMinutes_(cellTimeToString_(row[startIdx]));
+    const e = timeStrToMinutes_(cellTimeToString_(row[endIdx]));
     if (s === null || e === null || e <= s) return null;
     return { start: s, end: e };
   }
   const timeIdx = headers.indexOf("时间");
-  if (timeIdx > -1) return parseTimeRangeToMinutes(row[timeIdx]);
+  if (timeIdx > -1) return parseTimeRangeToMinutes_(row[timeIdx]);
   return null;
 }
 
 // 不管新旧结构，都拼出一个人看得懂的 "HH:MM-HH:MM" 展示文字（用于冲突提示/审计日志）
-function formatRowTimeDisplay(headers, row) {
+function formatRowTimeDisplay_(headers, row) {
   const startIdx = headers.indexOf("时间(开始)");
   const endIdx = headers.indexOf("时间(结束)");
   if (startIdx > -1 && endIdx > -1)
-    return `${cellTimeToString(row[startIdx])}-${cellTimeToString(row[endIdx])}`;
+    return `${cellTimeToString_(row[startIdx])}-${cellTimeToString_(row[endIdx])}`;
   const timeIdx = headers.indexOf("时间");
   return timeIdx > -1 ? row[timeIdx] : "";
 }
@@ -1435,16 +1442,16 @@ function buildMonthConflictIndex_(monthKey) {
   for (let i = 1; i < data.length; i++) {
     const row = data[i];
     if (!String(row[idIdx] || "").trim()) continue;
-    const range = getRowTimeRangeMinutes(headers, row);
+    const range = getRowTimeRangeMinutes_(headers, row);
     if (!range) continue; // 既有数据时间格式无法解析时不拦截（多半是历史遗留数据）
-    const key = String(row[venueIdx]).trim() + "|" + normalizeDateToISO(row[useDateIdx]);
+    const key = String(row[venueIdx]).trim() + "|" + normalizeDateToISO_(row[useDateIdx]);
     if (!index.has(key)) index.set(key, []);
     index.get(key).push({
       id: String(row[idIdx]),
       event: row[eventIdx],
       start: range.start,
       end: range.end,
-      display: formatRowTimeDisplay(headers, row),
+      display: formatRowTimeDisplay_(headers, row),
     });
   }
   return index;
@@ -1466,7 +1473,7 @@ function findConflictInIndex_(index, venueCode, dateString, range, excludeId) {
 
 function conflictMessage_(venueCode, dateString, conflict, isEdit) {
   return (
-    `⛔ 场地时段冲突：【${venueCode}】在 ${formatDateStr(dateString)} 已有借用记录「${conflict.event}」` +
+    `⛔ 场地时段冲突：【${venueCode}】在 ${formatDateStr_(dateString)} 已有借用记录「${conflict.event}」` +
     `（${conflict.display}），与本次${isEdit ? "修改后" : "提交"}的时间重叠，请修改时间或更换场地后再${isEdit ? "保存" : "提交"}。`
   );
 }
@@ -1500,7 +1507,7 @@ function normalizeRecordInput_(record) {
 }
 
 function createRecord(record) {
-  const operatorEmail = requireAdminAccess(); // 🛡️ 写入前强制校验管理员白名单
+  const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   const input = normalizeRecordInput_(record);
   const venues = uniqueNonEmpty_(record.venues);
   if (venues.length === 0) throw new Error("⛔ 请至少勾选一个场地。");
@@ -1535,7 +1542,7 @@ function createRecord(record) {
 
     // ✅ 第二步：确认无冲突后，每个月份工作表一次整批写入
     const timestamp = batchStamp_();
-    const formattedFillDate = formatDateStr(todayIso_());
+    const formattedFillDate = formatDateStr_(todayIso_());
     const auditRows = [];
     let count = 0;
     datesByMonth.forEach((monthDates, monthKey) => {
@@ -1553,7 +1560,7 @@ function createRecord(record) {
             "时间(结束)": input.timeEnd,
             填写人: filler,
             填写日期: formattedFillDate,
-            使用日期: formatDateStr(dateString),
+            使用日期: formatDateStr_(dateString),
             系统时间戳: timestamp,
           };
           const row = recordToSheetRow_(sheetHeaders, rec);
@@ -1600,7 +1607,7 @@ function locateRecords_(ids, monthHints) {
 }
 
 function batchDeleteRecords(ids, monthHints) {
-  const operatorEmail = requireAdminAccess(); // 🛡️ 写入前强制校验管理员白名单
+  const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   if (!ids || ids.length === 0) return { success: true, count: 0 };
   return withScriptLock_(() => {
     const found = locateRecords_(ids, monthHints);
@@ -1639,7 +1646,7 @@ function batchDeleteRecords(ids, monthHints) {
 // 系统时间戳、从「🔗同批」里脱离；中途失败时原记录已经删掉；被别人删掉的记录还会"复活"）。
 // 如果使用日期换到别的月份，才会从旧月份表搬到新月份表。
 function updateRecord(id, record, monthHint) {
-  const operatorEmail = requireAdminAccess(); // 🛡️ 写入前强制校验管理员白名单
+  const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   const input = normalizeRecordInput_(record);
   const venues = uniqueNonEmpty_(record.venues);
   if (venues.length !== 1) throw new Error("⛔ 修改单笔记录时场地只能选一个。");
@@ -1660,7 +1667,7 @@ function updateRecord(id, record, monthHint) {
     const oldSheet = found.sheet;
     const oldHeaders = getSheetHeaders_(oldSheet);
     const oldValues = oldSheet.getRange(found.rowNumber, 1, 1, oldSheet.getLastColumn()).getValues()[0];
-    const oldObj = rowToRecordObj(oldHeaders, oldValues);
+    const oldObj = rowToRecordObj_(oldHeaders, oldValues);
 
     // 🚧 冲突检查（排除自己原本这一笔）
     const targetMonth = useDate.substring(0, 7);
@@ -1675,8 +1682,8 @@ function updateRecord(id, record, monthHint) {
       "时间(开始)": input.timeStart,
       "时间(结束)": input.timeEnd,
       填写人: filler,
-      填写日期: formatDateStr(todayIso_()),
-      使用日期: formatDateStr(useDate),
+      填写日期: formatDateStr_(todayIso_()),
+      使用日期: formatDateStr_(useDate),
       // 保留原本的系统时间戳，修改后仍然属于同一批（🔗同批 还能一起选到）
       系统时间戳: oldObj["系统时间戳"] || batchStamp_(),
     };
@@ -1725,7 +1732,7 @@ function findBatchRows_(timestamp) {
       if (!headers || headers[0] !== "ID" || headers.indexOf("系统时间戳") === -1) return;
       for (let i = 1; i < data.length; i++) {
         if (!String(data[i][0] || "").trim()) continue;
-        const obj = rowToRecordObj(headers, data[i]);
+        const obj = rowToRecordObj_(headers, data[i]);
         if (obj["系统时间戳"] === target) {
           rows.push({ sheet: sheet, rowNumber: i + 1, headers: headers, values: data[i], obj: obj });
         }
@@ -1736,7 +1743,7 @@ function findBatchRows_(timestamp) {
 
 // 管理端「整批编辑」：读出整批记录，让前端把场地、日期范围、星期几、内容带进表单
 function readBatch(timestamp) {
-  requireAdminAccess();
+  requireAdmin_();
   return findBatchRows_(timestamp)
     .map((r) => r.obj)
     .sort((a, b) => (a["使用日期"] || "").localeCompare(b["使用日期"] || ""));
@@ -1748,7 +1755,7 @@ function readBatch(timestamp) {
 // - 先写入新记录、再删旧记录（中途失败最多是多出重复，不会把资料弄丢）；旧记录全部进回收站
 // - 新记录沿用原本的「系统时间戳」，修改后仍然是同一批
 function updateBatch(timestamp, expectedIds, record) {
-  const operatorEmail = requireAdminAccess(); // 🛡️ 写入前强制校验管理员白名单
+  const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   const input = normalizeRecordInput_(record);
   const venues = uniqueNonEmpty_(record.venues);
   if (venues.length === 0) throw new Error("⛔ 请至少勾选一个场地。");
@@ -1788,7 +1795,7 @@ function updateBatch(timestamp, expectedIds, record) {
     });
 
     // ✅ 写入新记录（沿用原本的系统时间戳）
-    const formattedFillDate = formatDateStr(todayIso_());
+    const formattedFillDate = formatDateStr_(todayIso_());
     const auditRows = [];
     let created = 0;
     datesByMonth.forEach((monthDates, monthKey) => {
@@ -1806,7 +1813,7 @@ function updateBatch(timestamp, expectedIds, record) {
             "时间(结束)": input.timeEnd,
             填写人: filler,
             填写日期: formattedFillDate,
-            使用日期: formatDateStr(dateString),
+            使用日期: formatDateStr_(dateString),
             系统时间戳: String(timestamp),
           });
           rows.push(row);
@@ -1911,7 +1918,7 @@ function migrateAllSheetsToSplitTimeSchemaLocked_() {
         .getRange(2, oldTimeColIndex1, lastRow - 1, 1)
         .getValues();
       const splitValues = timeValues.map((rowArr) => {
-        const parsed = legacyTimeStringToStartEnd(rowArr[0]);
+        const parsed = legacyTimeStringToStartEnd_(rowArr[0]);
         return [parsed.start, parsed.end];
       });
       sheet
@@ -1988,7 +1995,7 @@ function fixTimeColumnFormattingLocked_() {
 
       const newStartValues = startValues.map((rowArr) => {
         const original = rowArr[0];
-        const fixed = cellTimeToString(original);
+        const fixed = cellTimeToString_(original);
         if (original instanceof Date) {
           sheetChanged = true;
           fixedCellCount++;
@@ -1997,7 +2004,7 @@ function fixTimeColumnFormattingLocked_() {
       });
       const newEndValues = endValues.map((rowArr) => {
         const original = rowArr[0];
-        const fixed = cellTimeToString(original);
+        const fixed = cellTimeToString_(original);
         if (original instanceof Date) {
           sheetChanged = true;
           fixedCellCount++;
@@ -2142,7 +2149,7 @@ function getAnnouncementContent() {
 // 界面手动编辑"，所以不会触发下面的 onEdit(e) 简易触发器——因此这里要自己顺手把
 // B2 的"最后更新时间"也写一次，不然透过管理端保存的话，时间戳不会自动更新。
 function saveAnnouncementContent(markdown) {
-  const operatorEmail = requireAdminAccess(); // 🛡️ 写入前强制校验管理员白名单
+  const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   const content = String(markdown == null ? "" : markdown);
   return withScriptLock_(() => {
     const sheet = getOrCreateAnnouncementSheet_();

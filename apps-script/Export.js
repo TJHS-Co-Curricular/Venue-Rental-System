@@ -13,7 +13,7 @@
  * - 场地照《系统设定》的顺序；记录里的场地已经不在《系统设定》的，排在最后面另外标明。
  * - 借用记录只保留今年 + 去年（R-CU-02），所以某一年的记录最晚要在隔年年底前导出。
  *
- * 权限：管理员白名单（requireAdminAccess，菜单那边也先检查一次）。只读资料库、写的是另一个新文件，所以不拿写入锁
+ * 权限：管理员白名单（requireAdmin_，菜单那边也先检查一次）。只读资料库、写的是另一个新文件，所以不拿写入锁
  * （导出可能要几十秒，拿锁会让其他管理员这段时间都不能登记）；只有写操作日志那一下拿锁。
  */
 
@@ -29,7 +29,7 @@ const EXPORT_WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 const EXPORT_HEADER_ROWS = 3; // 第 1 行标题、第 2 行说明、第 3 行日期表头
 
 function exportYearMatrix_(year) {
-  const operatorEmail = requireAdminAccess();
+  const operatorEmail = requireAdmin_();
   const y = Number(year);
   if (!Number.isInteger(y) || y < 2000 || y > 2100) {
     throw new Error("⛔ 年份不对，请输入 4 位数的年份（例如 2026）。");

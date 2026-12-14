@@ -182,7 +182,7 @@ function cleanupSheetRowsOlderThan_(sheet, dateColIndex1, cutoffDate) {
 
   const values = sheet.getRange(2, dateColIndex1, lastRow - 1, 1).getValues();
   const isOld = (v) => {
-    const d = parseLogTimestamp(v[0]);
+    const d = parseLogTimestamp_(v[0]);
     return !!d && d < cutoffDate;
   };
 
@@ -204,7 +204,7 @@ function cleanupSheetRowsOlderThan_(sheet, dateColIndex1, cutoffDate) {
  * 把一个可能是 Date 对象、也可能是 "yyyy-MM-dd HH:mm:ss" 文本的值，统一解析成 Date 对象。
  * 解析不出来就返回 null（调用方会因此跳过这一行，不会误删）。
  */
-function parseLogTimestamp(val) {
+function parseLogTimestamp_(val) {
   if (val instanceof Date) return val;
   const str = String(val || '').trim();
   if (!str) return null;

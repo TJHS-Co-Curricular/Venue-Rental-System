@@ -49,11 +49,7 @@ function freshEnv(opts) {
     'getVenuesFromSheet', 'getUnitsFromSheet', 'getUnitColorMap', 'getSpecialStatusesFromSheet', 'getHolidaySettings',
     'readRecordsForMonth', 'readRecordsForRange', 'readSpecialStatusForMonth', 'readSpecialStatusForRange',
     'getTvBoardWeekData', 'getAnnouncementContent', 'getWebAppUrl',
-    // 纯计算、没有副作用的工具（历史原因没加 _）
-    'formatDateStr', 'normalizeDateToISO', 'isClubUnitCode', 'rowToRecordObj', 'cellTimeToString', 'timeStrToMinutes',
-    'parseTimeRangeToMinutes', 'legacyTimeStringToStartEnd', 'getRowTimeRangeMinutes', 'formatRowTimeDisplay', 'parseLogTimestamp',
-    'requireAdminAccess',
-    'readSpecialStatusList',   // 暂时：下一步改成只给管理员
+    'requireAdminAccess',                                // 旧名字，只是转叫 requireAdmin_()
   ];
   const GUARD = /require(Admin|User|Owner)_\(|requireAdminAccess\(/;
   const bad = [];
@@ -152,6 +148,7 @@ function freshEnv(opts) {
   ok('特殊状态：清单 4 笔，日期是文字', list.length === 4 && list[0].date === '2026-12-02', list[0]);
   as(ADMIN, () => g.deleteSpecialStatusEntries([list[0].id, list[1].id]));
   ok('特殊状态：删掉 2 笔剩 2 笔', as(ADMIN, () => g.readSpecialStatusList()).length === 2);
+  throws('权限：特殊状态清单（含 email）只给管理员', () => as(NOBODY, () => g.readSpecialStatusList()), /权限不足/);
   ok('特殊状态：A 栏定义没有被删', JSON.stringify(aCol()) === JSON.stringify(before), [before, aCol()]);
   const types = g.getSpecialStatusesFromSheet();
   ok('特殊状态：种类读《系统设定》【特殊状态】栏 + 底色', types[0].name === '维修' && types[0].color === '#00ff00', types);

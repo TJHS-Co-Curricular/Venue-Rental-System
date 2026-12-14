@@ -132,7 +132,7 @@ function requireSettingsSheet_() {
 
 /** 系统设定页面：一次读出五个清单（管理员才能看） */
 function getSystemSettings() {
-  requireAdminAccess();
+  requireAdmin_();
   const sheet = requireSettingsSheet_();
   const cols = settingsColumns_(sheet);
   const sections = {};
@@ -229,7 +229,7 @@ function settingsSummary_(section, rows) {
  * 回传 { success, rows, stamp }（保存后重新读出来的内容）。
  */
 function saveSystemSettingsSection(section, rows, stamp) {
-  const operatorEmail = requireAdminAccess(); // 🛡️ 写入前强制校验管理员白名单
+  const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   if (SETTINGS_SECTIONS.indexOf(section) === -1) throw new Error("⛔ 不认得的设定项目。");
   if (section === "admins" && !isOwner_()) {
     throw new Error("⛔ 管理员名单只有系统拥有者可以修改。");
@@ -286,7 +286,7 @@ function saveSystemSettingsSection(section, rows, stamp) {
 
 /** 把旧名字《场地编号》的工作表改名成《系统设定》（只有拥有者能按） */
 function renameSettingsSheetToNewName() {
-  requireAdminAccess();
+  requireAdmin_();
   if (!isOwner_()) throw new Error("⛔ 工作表改名只有系统拥有者可以操作。");
   return withScriptLock_(() => {
     const ss = SpreadsheetApp.getActiveSpreadsheet();

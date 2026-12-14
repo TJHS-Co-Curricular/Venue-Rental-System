@@ -4,7 +4,7 @@
  * 打开《联课处场地系统-资料库》时，简易触发器 onOpen 在 File / Edit … 旁边加一个菜单。
  *
  * ⚠️ 菜单功能是以「按的那个人」自己的身份执行（不是网页应用的部署者身份），所以：
- *   - 每个菜单功能第一行一样要 requireAdminAccess()（不在管理员白名单的人会看到 ⛔）。
+ *   - 每个菜单功能第一行一样要 requireAdmin_()（不在管理员白名单的人会看到 ⛔）。
  *   - 从菜单导出的年度矩阵文件建在按的那个人自己的 Google Drive。
  *   - 这里刻意不放拥有者维护函数（清理、迁移、触发器）：在菜单里 getActiveUser() 跟
  *     getEffectiveUser() 永远是同一个人，requireOwner_() 挡不住其他编辑者。
@@ -32,7 +32,7 @@ function onOpen(e) {
 }
 
 function menuExportYearMatrix() {
-  requireAdminAccess();
+  requireAdmin_();
   const ui = SpreadsheetApp.getUi();
   const now = new Date();
   const defYear = now.getMonth() < 6 ? now.getFullYear() - 1 : now.getFullYear();
@@ -69,7 +69,7 @@ function menuExportYearMatrix() {
 }
 
 function menuOpenPages() {
-  requireAdminAccess();
+  requireAdmin_();
   const links = [
     ["🛠️ 管理端", ""],
     ["📊 矩阵总表", "?page=table"],
@@ -90,7 +90,7 @@ function menuOpenPages() {
 }
 
 function menuClearConfigCache() {
-  requireAdminAccess();
+  requireAdmin_();
   clearConfigCache_();
   SpreadsheetApp.getActiveSpreadsheet().toast(
     "下次打开或刷新网页就会读到最新的场地、单位颜色、假期、特殊状态设定。",
