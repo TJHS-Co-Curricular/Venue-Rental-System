@@ -2,7 +2,7 @@
 
 用法（在项目文件夹执行）：python scripts/make_favicon.py
 产生在项目根目录：
-  favicon.ico / favicon.png             管理端（蓝底白色礼堂）
+  assets/favicon.ico / favicon.png      管理端（蓝底白色礼堂）
   favicon-table.ico / favicon-table.png 矩阵总表（绿底：礼堂屋顶 + 场地 × 日期的格子）
   favicon-view.ico / favicon-view.png   日历视图（青底：月历纸 + 礼堂）
 改颜色或图形后重新执行，再把文件放到 CCA-LOGO 仓库推上 main。
@@ -171,7 +171,7 @@ ICONS: list[tuple[str, Shape]] = [
 ]
 
 if __name__ == "__main__":
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
     for name, shape in ICONS:
         ico = os.path.join(root, name + ".ico")
         with open(ico, "wb") as f:
