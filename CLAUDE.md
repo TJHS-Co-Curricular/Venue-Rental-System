@@ -33,6 +33,8 @@ Code.js             后端主体（线上叫 Code.gs）：路由、权限、CRUD
 Cleanup.js          定期清理（线上叫 Cleanup.gs）：回收站/操作日志、过期借用月份表、触发器安装
 Export.js           年度矩阵导出（线上叫 Export.gs）：exportYearMatrix_(year) 产生新的 Google 试算表（只给试算表菜单用）
 Menu.js             试算表上方「🏛️ 场地系统」菜单（线上叫 Menu.gs）：onOpen + menu* 函数
+Settings.html       系统设定页面（?page=settings）：编辑《系统设定》表的场地、单位、管理员、假期、特殊状态种类
+SettingsData.js     系统设定页面的后端（线上叫 SettingsData.gs）：getSystemSettings / saveSystemSettingsSection / renameSettingsSheetToNewName
 Admin.html          管理端（矩阵、借用 / 特殊状态表单、整批编辑、特殊状态记录）
 Table.html          矩阵总表 + 右侧公告栏（自动活动预告）
 Viewver.html        日历视图（FullCalendar）。文件名就是 Viewver（历史拼写），不要改
@@ -107,7 +109,7 @@ clasp deploy -i AKfycbysW08R9szQRi7xvvdto4MPPV2DsxSWnvtUr4-u2hlR8Pg4_a4q5Go4Eg4d
 2. **不要 `clasp pull`**：会用线上版本覆盖本地还没推上去的修改。`clasp push` 会删掉线上有、本地没有的文件。
 3. **文件名不能改**：`Viewver.html`（拼法就是这样，`PUBLIC_PAGES` 引用它）；`Code` / `Cleanup` / `Export` / `Menu` / `Admin` / `Table` / `TVBoard` 都被代码引用。
 4. **函数名 `cleanupOldTrashAndAuditLogs` 不能改**：已安装的定时触发器绑定这个名字。`onEdit`、`onOpen`（在 `Menu.gs`）是简易触发器，整个项目各只能有一个。
-5. **工作表名称和表头文字不能改**：《场地编号》《特殊状态》《公告栏》《已删除记录(回收站)》《操作日志》、月份表名 `yyyy-MM`、`HEADERS` 的栏名。《场地编号》A 栏 = 场地编号、B 栏 = 场地名称是**按位置**读的。
+5. **工作表名称和表头文字不能改**：《系统设定》（旧名《系统设定》也认得，见 `getSettingsSheet_()`）《特殊状态》《公告栏》《已删除记录(回收站)》《操作日志》、月份表名 `yyyy-MM`、`HEADERS` 的栏名。《系统设定》A 栏 = 场地编号、B 栏 = 场地名称是**按位置**读的。
 6. **删除特殊状态不能用 `deleteRow()`**：同一行 A 栏的状态定义会一起被删掉。只能 `getRange(行, 3, 1, 8).deleteCells(ROWS)`。
 7. **所有写入都用 `appendRowsAsText_()`**（先设 `@` 纯文本再写），不要用 `appendRow()` / 直接 `setValues()` 写使用者资料。
 8. **所有改动表格的操作都包在 `withScriptLock_()` 里**；锁不可重入，锁里面不要再呼叫另一个会拿锁的公开函数。
@@ -134,7 +136,7 @@ clasp deploy -i AKfycbysW08R9szQRi7xvvdto4MPPV2DsxSWnvtUr4-u2hlR8Pg4_a4q5Go4Eg4d
 
 ```
 A ID          "ID_" + Utilities.getUuid()（完整 UUID）
-B 场地         场地编号（《场地编号》A 栏）
+B 场地         场地编号（《系统设定》A 栏）
 C 活动
 D 单位         "编号-名称"
 E 时间(开始)    "HH:mm" 文字
@@ -151,7 +153,10 @@ J 系统时间戳    同一次提交共享同一个值 = "同批"；修改时保
 
 **旧结构兼容**：很早期的月份表只有单一「时间」栏。读取、冲突检测（`getRowTimeRangeMinutes`）、写入（`recordToSheetRow_` 按该表自己的表头排列栏位）、归档（`buildTrashRow_`）都兼容两种结构；`migrateAllSheetsToSplitTimeSchema()` 可以把旧表就地升级。
 
-### 《场地编号》（固定名）
+### 《系统设定》（固定名；2026-12-14 以前叫《场地编号》）
+
+- 一律用 `getSettingsSheet_()` 拿这张表：先找《系统设定》，找不到再找旧名《场地编号》（`SETTINGS_SHEET_NAME` / `LEGACY_SETTINGS_SHEET_NAME`）；判断表名用 `isSettingsSheetName_()`。**不要再写 `getSheetByName("场地编号")`**。
+- 网页 `?page=settings`（`Settings.html` + `SettingsData.gs`）可以编辑这张表，见下方「系统设定页面」。
 
 - A 栏 = 场地编号、B 栏 = 场地名称：`readVenuesFromSheet_()` **按位置**读。
 - 其余按表头文字找（会去掉空格）：
@@ -164,7 +169,7 @@ J 系统时间戳    同一次提交共享同一个值 = "同批"；修改时保
 
 一张表分两区：
 
-- **A 栏（第 2 行起）**：旧的状态种类定义。种类以《场地编号》【状态】栏为准，`getSpecialStatusesFromSheet()` 回传 `[{name, color, legacy?}]`：【状态】栏的在前（没上色就用 A 栏同名的颜色），只在 A 栏有的加 `legacy: true`（管理端不显示成按钮，只给旧记录和图例上色）。【状态】栏不存在或全空时完全照 A 栏。没上色 `color: ''`，仍保留在清单。
+- **A 栏（第 2 行起）**：旧的状态种类定义。种类以《系统设定》【状态】栏为准，`getSpecialStatusesFromSheet()` 回传 `[{name, color, legacy?}]`：【状态】栏的在前（没上色就用 A 栏同名的颜色），只在 A 栏有的加 `legacy: true`（管理端不显示成按钮，只给旧记录和图例上色）。【状态】栏不存在或全空时完全照 A 栏。没上色 `color: ''`，仍保留在清单。
 - **C 栏起**：标记记录，`SPECIAL_STATUS_RECORD_HEADERS` = ID / 场地编号 / 场地名称 / 状态名称 / 使用日期 / 填写人 / 填写日期 / 系统时间戳。B 栏空着当分隔。
 - 「填写人」跟借用一样写 `getCurrentUserDisplayLabel_()`（"姓名 (email)"）。2026-12-01 以前的记录只有 email：`readSpecialStatusForRange` / `readSpecialStatusList` 用 `makeSpecialStatusFillerLabeler_()` 查管理员名单补上姓名（只改回传文字，表格不动）。
 
@@ -195,7 +200,7 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 | 类别 | 规则 | 函数 |
 |---|---|---|
 | 页面路由 | `doGet()`：`PUBLIC_PAGES`（`view`/`table`/`tv`）直接回传；**其他任何 page 值**一律当管理端，先过 `checkAdminWhitelist_()` | `doGet` |
-| 管理员写入/读取 | 第一行 `requireAdminAccess()` | `createRecord`、`updateRecord`、`updateBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`saveAnnouncementContent`、`readRecordsForAdmin`、`readBatch` |
+| 管理员写入/读取 | 第一行 `requireAdminAccess()` | `getSystemSettings`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者）、`createRecord`、`updateRecord`、`updateBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`saveAnnouncementContent`、`readRecordsForAdmin`、`readBatch` |
 | 拥有者维护 | 第一行 `requireOwner_()`（`getActiveUser() === getEffectiveUser()`，只有拥有者本人在编辑器运行才成立） | `migrateAllSheetsToSplitTimeSchema`、`fixTimeColumnFormatting`、`clearConfigCache`、`cleanupOldBookingMonthSheets`、`installMonthlyCleanupTrigger`、`uninstallMonthlyCleanupTrigger` |
 | 定时触发器入口 | `isGenuineTriggerEvent_(e, 名称)` 比对 `e.triggerUid` 是项目里真实存在的触发器，否则退回 `requireOwner_()`。**函数名不能改**（已安装的触发器绑定这个名字） | `cleanupOldTrashAndAuditLogs(e)` |
 | 公开读取 | 不需白名单，只读 | `getVenuesFromSheet`、`getUnitsFromSheet`、`getUnitColorMap`、`getSpecialStatusesFromSheet`、`getHolidaySettings`、`readRecordsForMonth`、`readRecordsForRange`、`readSpecialStatusForMonth`、`readSpecialStatusForRange`、`readSpecialStatusList`、`getTvBoardWeekData`、`getAnnouncementContent`、`getWebAppUrl` |
@@ -221,7 +226,7 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 
 ## 缓存
 
-`getCachedConfig_(key, producer)`：`CacheService` 脚本缓存 300 秒，用于场地、单位、单位颜色、假期、特殊状态类型（`CONFIG_CACHE_KEYS`）。空清单不缓存。`onEdit(e)` 在《场地编号》或《特殊状态》被手动编辑时清缓存；**只改格子底色不会触发 onEdit**，最多 5 分钟后生效，或拥有者运行 `clearConfigCache()`。
+`getCachedConfig_(key, producer)`：`CacheService` 脚本缓存 300 秒，用于场地、单位、单位颜色、假期、特殊状态类型（`CONFIG_CACHE_KEYS`）。空清单不缓存。`onEdit(e)` 在《系统设定》或《特殊状态》被手动编辑时清缓存；**只改格子底色不会触发 onEdit**，最多 5 分钟后生效，或拥有者运行 `clearConfigCache()`。
 
 ## 前端
 
@@ -263,7 +268,7 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 - `buildRecordIndex()` / `buildSpecialStatusIndex()` 建「日期|场地」索引。点格子：`#tbodyRows` 事件委派 + `data-venue`/`data-date`。
 - 每 5 分钟 `refreshMatrixSilently()`（不显示遮罩、失败不跳警告）；`monthRequestSeq` 丢弃过期月份的回应。
 - 版面（2026-12-01）：`#topArea`（标题 + 月份 + 更新时间一行，`#legendBar` 一条图例，三组 `#unitLegendRow` / `#specialStatusLegendRow` / `#holidayLegendRow`，全空时 `updateLegendBar()` 藏起整条）。矩阵和公告栏 `max-height: calc(100vh - var(--top-h) - 24px)`，`--top-h` 由 `fitMatrixHeight()` 量 `#topArea`（图例换行会变高；resize 时重算）。公告栏 `flex: 0 0 clamp(280px, 22vw, 440px)`，矩阵吃剩下的宽度。
-- 矩阵：`table-layout: fixed`，`#matrixCols` 的 `<colgroup>` 让「场地」栏固定 `--sticky-col1-w`（120px，≥1800px 160px），日期格平分；`min-width` 用 `--days`（当月天数）× 26px 保底。只画当月天数。场地编号 + 名称一栏（`.v-code` / `.v-name`，名称空或等于编号不显示），场地照《场地编号》顺序（不分楼栋）。星期一 `week-start` 粗线。左上角表头格 `z-index: 12`。
+- 矩阵：`table-layout: fixed`，`#matrixCols` 的 `<colgroup>` 让「场地」栏固定 `--sticky-col1-w`（120px，≥1800px 160px），日期格平分；`min-width` 用 `--days`（当月天数）× 26px 保底。只画当月天数。场地编号 + 名称一栏（`.v-code` / `.v-name`，名称空或等于编号不显示），场地照《系统设定》顺序（不分楼栋）。星期一 `week-start` 粗线。左上角表头格 `z-index: 12`。
 - 格子内容：只有一个单位 → `.unit-code` 写单位编号（`unitShortCode()`，字色 `readableTextOn()`）；几个不同单位 → `.check-badge` 写单位数；单位没设颜色用淡蓝底 `#dbeafe`。这两个函数跟 Admin.html 各有一份。
 - 格子底色优先级：单位颜色（inline `!important`）> 特殊状态淡底（`!important`）> 假期 > 今天 > 周末。
 - **公告栏 = 活动预告**（手写的「其他公告」2026-11-28 拿掉）：
@@ -288,6 +293,15 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 - 特殊状态颜色用每笔的 `s.color`，写进该栏的 `--special-tint`。
 - 每 5 分钟刷新（`boardRequestInFlight` 防叠加，失败保留画面并 1 分钟后重试）；每 6 小时 `safeReload()`：网络正常且 `getWebAppUrl()` 叫得到才 `location.reload()`，否则 10 分钟后再试。
 
+## 系统设定页面（Settings.html + SettingsData.gs）
+
+- `doGet` 里 `page=settings` 在白名单检查**之后**才回传（不在 `PUBLIC_PAGES`）。管理端标题列「⚙️ 系统设定」按钮、试算表菜单「打开页面」都有入口。
+- 五个分页（`SETTINGS_SECTIONS`）各自保存：`venues`（A/B 栏，按位置）、`units`（「单位」栏 + 底色）、`admins`（「管理员邮箱」「管理员姓名」）、`holidays`（假期三栏，找表头的规则跟 `readHolidaySettings_` 一样）、`statuses`（「特殊状态」或「状态」栏 + 底色）。栏位由 `settingsColumns_()` 按表头找；找不到的栏，保存时在最右边加一栏（`SETTINGS_NEW_HEADERS`）。
+- 保存 `saveSystemSettingsSection(section, rows, stamp)`：`requireAdminAccess()` → 校验（必填、去空白后不分大小写的重复、邮箱格式、月 1～12、日 1～31）→ 锁内重新读该清单算 `settingsStamp_()`（MD5），跟页面打开时的 stamp 不同就拒绝 → 那几栏第 2 行以下 `clearContent()`（颜色栏再 `setBackground(null)`）→ `appendRowsAsText_` 一栏一栏写回（假期写成两位数文字 `"01"`）→ `setBackgrounds` → `clearConfigCache_()` → 操作日志「修改系统设定」。其他栏、表头都不动。
+- **管理员名单只有拥有者能改**（`isOwner_()`，维护者定 2026-12-14）；一般管理员看得到但不能改，避免互相增删或把自己锁在外面。
+- 表还叫《场地编号》时页面顶端提示；拥有者可以按按钮 `renameSettingsSheetToNewName()` 改名。
+- 页面上删掉或改编号的场地、改名的单位，旧借用记录不会跟着改（页面说明和确认框都有提醒）。
+
 ## 试算表菜单（Menu.gs）
 
 - 简易触发器 `onOpen` 建「🏛️ 场地系统」菜单：导出年度矩阵（`ui.prompt` 问年份 → `exportYearMatrix_` → 对话框给连结；**网页上没有导出入口**，维护者定 2026-12-01）、打开页面（连结用写死的 `MENU_WEB_APP_URL` = 原部署 `/exec`，菜单里 `ScriptApp.getService().getUrl()` 不一定是正式网址；**部署 ID 变了要一起改**）、清除设定缓存。
@@ -296,9 +310,9 @@ Apps Script 的**所有顶层函数**都能被浏览器用 `google.script.run.�
 
 ## 年度矩阵导出（Export.gs）
 
-- `exportYearMatrix_(year)`（私有，浏览器叫不到；只有 `menuExportYearMatrix` 呼叫）：`requireAdminAccess()` → 读《场地编号》（场地、单位颜色、假期）、特殊状态、12 个月的 `readRecordsForMonth()` → `SpreadsheetApp.create()` 建新试算表（按菜单那个人的 Drive），第一张「说明与单位」+ 每月一张 `yyyy-MM` 分页 → 写一笔操作日志「导出年度矩阵」。整年没有任何资料就报错，不建空文件。
+- `exportYearMatrix_(year)`（私有，浏览器叫不到；只有 `menuExportYearMatrix` 呼叫）：`requireAdminAccess()` → 读《系统设定》（场地、单位颜色、假期）、特殊状态、12 个月的 `readRecordsForMonth()` → `SpreadsheetApp.create()` 建新试算表（按菜单那个人的 Drive），第一张「说明与单位」+ 每月一张 `yyyy-MM` 分页 → 写一笔操作日志「导出年度矩阵」。整年没有任何资料就报错，不建空文件。
 - **不拿写入锁**：只读资料库、写的是另一个文件，导出要几十秒，拿锁会挡住其他管理员登记；只有写操作日志那一下 `withScriptLock_`。
-- 月份分页：第 1 行标题、第 2 行说明、第 3 行日期表头（`EXPORT_HEADER_ROWS`），冻结 3 行 2 栏。整块先 `setNumberFormat('@')` 再写（「12 08:00-10:00」不能被转成日期）。格子 = `单位编号 时间`，多笔按开始时间排、换行；底色：一个颜色 = 单位色，几个颜色 = 浅灰，没设颜色 = 淡蓝；只有特殊状态 = 状态色混白（`exportTint_`）；空格子假期黄 / 周末浅灰。场地照《场地编号》顺序（不是管理端的楼栋分组），记录里的场地找不到（编号或名称都对不上）就加在最后，名称写「（已不在《场地编号》）」。
+- 月份分页：第 1 行标题、第 2 行说明、第 3 行日期表头（`EXPORT_HEADER_ROWS`），冻结 3 行 2 栏。整块先 `setNumberFormat('@')` 再写（「12 08:00-10:00」不能被转成日期）。格子 = `单位编号 时间`，多笔按开始时间排、换行；底色：一个颜色 = 单位色，几个颜色 = 浅灰，没设颜色 = 淡蓝；只有特殊状态 = 状态色混白（`exportTint_`）；空格子假期黄 / 周末浅灰。场地照《系统设定》顺序（不是管理端的楼栋分组），记录里的场地找不到（编号或名称都对不上）就加在最后，名称写「（已不在《系统设定》）」。
 - 资料保留只有今年 + 去年（R-CU-02），导出是年度存档的方法（R-CU-04）。
 
 ## 定期清理（Cleanup.gs）

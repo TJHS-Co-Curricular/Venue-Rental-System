@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <title>系统设定 · 场地借用系统</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body {
+      padding: 20px 0 60px;
+      background-color: #f8f9fa;
+    }
+
+    .page-wrap {
+      max-width: 1100px;
+    }
+
+    .st-tabs .nav-link {
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .st-tabs .dirty-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f59e0b;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    .st-table {
+      table-layout: fixed;
+    }
+
+    .st-table th {
+      background: #f1f5f9;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .st-table td {
+      vertical-align: middle;
+      padding: 4px 6px;
+    }
+
+    .st-table .col-no {
+      width: 48px;
+      text-align: right;
+      color: #94a3b8;
+      font-size: 12px;
+    }
+
+    .st-table .col-act {
+      width: 118px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .st-table .col-color {
+      width: 170px;
+    }
+
+    .st-table .col-day {
+      width: 140px;
+    }
+
+    .st-table .form-control,
+    .st-table .form-select {
+      padding: 3px 8px;
+      font-size: 14px;
+    }
+
+    .st-table tr.st-invalid .form-control {
+      border-color: #dc3545;
+    }
+
+    .color-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .color-box input[type=color] {
+      width: 44px;
+      height: 30px;
+      padding: 2px;
+    }
+
+    .color-box input[type=color]:disabled {
+      opacity: 0.25;
+    }
+
+    .btn-xs {
+      padding: 1px 7px;
+      font-size: 13px;
+    }
+
+    .st-toolbar {
+      position: sticky;
+      bottom: 0;
+      background: #fff;
+      border-top: 1px solid #e2e8f0;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      z-index: 5;
+    }
+
+    .st-note {
+      font-size: 13px;
+      color: #475569;
+    }
+
+    .st-search {
+      max-width: 260px;
+    }
+
+    .st-hidden-row {
+      display: none;
+    }
+
+    .loading-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.2);
+      z-index: 9999;
+    }
+
+    .loading-box {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: #fff;
+      padding: 18px 26px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+
+    #toastStack {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .app-toast {
+      background: #198754;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: all .25s;
+      max-width: 420px;
+    }
+
+    .app-toast.show {
+      opacity: 1;
+      transform: none;
+    }
+
+    .app-toast.toast-error {
+      background: #dc3545;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container page-wrap">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+      <h2 class="mb-0">⚙️ 系统设定</h2>
+      <div class="d-flex gap-2 align-items-center">
+        <span class="text-muted small" id="sheetNameText"></span>
+        <a class="btn btn-outline-secondary btn-sm d-none" id="backLink">← 回到管理端</a>
+      </div>
+    </div>
+
+    <div class="alert alert-warning d-none d-flex justify-content-between align-items-center gap-3 flex-wrap"
+      id="legacyBanner">
+      <span>工作表现在还叫《场地编号》。系统两个名字都认得，可以按右边的按钮改名为《系统设定》，或自己在试算表下方的分页双击改名。</span>
+      <button type="button" class="btn btn-sm btn-warning fw-bold d-none" id="renameBtn">改名为《系统设定》</button>
+    </div>
+
+    <div class="alert alert-danger d-none d-flex justify-content-between align-items-center gap-3" id="pageErrorBanner">
+      <span id="pageErrorText"></span>
+      <button type="button" class="btn btn-sm btn-light fw-bold" id="pageErrorRetryBtn">🔄 重试</button>
+    </div>
+
+    <ul class="nav nav-tabs st-tabs" id="tabs"></ul>
+    <div class="card border-top-0 rounded-0 rounded-bottom shadow-sm">
+      <div class="card-body pb-0">
+        <div class="st-note mb-2" id="sectionNote"></div>
+        <div class="mb-2 d-none" id="searchBox">
+          <input type="search" class="form-control form-control-sm st-search" id="searchInput" placeholder="🔍 搜寻（只是筛选显示，不影响保存）">
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered st-table mb-2">
+            <thead id="tableHead"></thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="st-toolbar">
+        <button type="button" class="btn btn-sm btn-outline-primary" id="addRowBtn">➕ 新增一行</button>
+        <span class="flex-grow-1 small text-muted" id="statusText"></span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="reloadBtn">↩️ 放弃修改 / 重新载入</button>
+        <button type="button" class="btn btn-sm btn-primary fw-bold" id="saveBtn">💾 保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loading-box" id="loadingText">⏳ 载入中…</div>
+  </div>
+  <div id="toastStack"></div>
+
+  <script>
+    // ⚙️ 系统设定页面：编辑《系统设定》表的五个清单（后端见 SettingsData.gs）。
+    // 每个分页各自保存；保存时带上打开时读到的 stamp，表格在那之后被别人改过，后端会拒绝。
+    const SECTIONS = [
+      {
+        key: 'venues', label: '🏫 场地',
+        note: '矩阵、日历、管理端的场地清单，照这里的顺序显示。<b>改编号或删掉场地，旧的借用记录不会跟着改</b>（记录里存的是编号），矩阵上会找不到它们；只是改名称没有影响。',
+        columns: [{ field: 'code', title: '场地编号', required: true }, { field: 'name', title: '场地名称' }],
+        blank: () => ({ code: '', name: '' }), search: true,
+      },
+      {
+        key: 'units', label: '🏢 单位',
+        note: '登记借用时的「单位」下拉选项。写法「编号-名称」，例如 <code>01-校长室</code>。颜色 = 矩阵总表上这个单位的格子颜色；<b>字母开头的（学会团体）不会在矩阵总表显示颜色</b>。改单位名称，旧记录还是旧名称。',
+        columns: [{ field: 'name', title: '单位', required: true }, { field: 'color', title: '颜色', type: 'color' }],
+        blank: () => ({ name: '', color: '' }), search: true,
+      },
+      {
+        key: 'admins', label: '👥 管理员',
+        note: '这里的邮箱可以打开管理端、登记借用。姓名会显示在「填写人」。系统拥有者本人永远可以进入，不用列在这里。<b>只有系统拥有者可以修改这个清单</b>，保存后立刻生效。',
+        columns: [{ field: 'email', title: '管理员邮箱', required: true }, { field: 'name', title: '管理员姓名' }],
+        blank: () => ({ email: '', name: '' }), ownerOnly: true,
+      },
+      {
+        key: 'holidays', label: '🏖️ 假期',
+        note: '每年通用、不分年份。矩阵总表、日历、电视看板会把假期日期涂成黄色。跨月的假期请分两行（例如 8 月 28～31 日一行、9 月 1～5 日一行）。只填开始或结束 = 只有那一天。',
+        columns: [{ field: 'month', title: '月份', type: 'month', required: true }, { field: 'start', title: '开始日', type: 'day' }, { field: 'end', title: '结束日', type: 'day' }],
+        blank: () => ({ month: '', start: '', end: '' }),
+      },
+      {
+        key: 'statuses', label: '🚧 特殊状态种类',
+        note: '管理端「特殊状态」分页可以选的状态（例如维修、考场）。颜色 = 矩阵、日历、电视看板上的颜色。删掉一个种类，已经标记的旧记录还在，只是不能再选它。',
+        columns: [{ field: 'name', title: '状态名称', required: true }, { field: 'color', title: '颜色', type: 'color' }],
+        blank: () => ({ name: '', color: '' }),
+      },
+    ];
+    const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+    const DEFAULT_PICK_COLOR = '#93c5fd';
+
+    let state = {};      // key → { rows, stamp, savedJson }
+    let isOwner = false;
+    let current = 'venues';
+    let busy = false;
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+
+    function formatOpError(err) {
+      const msg = (err && err.message) ? err.message : String(err);
+      const i = msg.indexOf('⛔');
+      return i >= 0 ? msg.substring(i) : ('操作失败：' + msg + '（详细情况请把这段文字发给维护的人）');
+    }
+
+    function showLoading(show, text) {
+      document.getElementById('loadingText').textContent = text || '⏳ 载入中…';
+      document.getElementById('loadingOverlay').style.display = show ? 'block' : 'none';
+    }
+
+    function showToast(message, type) {
+      const el = document.createElement('div');
+      el.className = 'app-toast' + (type ? ' toast-' + type : '');
+      el.textContent = message;
+      document.getElementById('toastStack').appendChild(el);
+      requestAnimationFrame(() => el.classList.add('show'));
+      setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, type === 'error' ? 7000 : 3500);
+    }
+
+    function showPageError(message, retryFn) {
+      showLoading(false);
+      document.getElementById('pageErrorText').textContent = message;
+      document.getElementById('pageErrorRetryBtn').onclick = function () {
+        document.getElementById('pageErrorBanner').classList.add('d-none');
+        if (retryFn) retryFn();
+      };
+      document.getElementById('pageErrorBanner').classList.remove('d-none');
+    }
+
+    function sectionDef(key) {
+      return SECTIONS.find((s) => s.key === key);
+    }
+
+    function isDirty(key) {
+      const s = state[key];
+      return !!s && JSON.stringify(s.rows) !== s.savedJson;
+    }
+
+    function canEdit(key) {
+      return !sectionDef(key).ownerOnly || isOwner;
+    }
+
+    // ---------- 载入 ----------
+    function loadAll() {
+      showLoading(true);
+      google.script.run
+        .withSuccessHandler(function (res) {
+          showLoading(false);
+          isOwner = !!res.isOwner;
+          state = {};
+          SECTIONS.forEach((s) => {
+            const sec = res.sections[s.key] || { rows: [], stamp: '' };
+            state[s.key] = { rows: sec.rows.map((r) => Object.assign({}, r)), stamp: sec.stamp, savedJson: JSON.stringify(sec.rows) };
+          });
+          document.getElementById('sheetNameText').textContent = '工作表：《' + res.sheetName + '》';
+          document.getElementById('legacyBanner').classList.toggle('d-none', !res.legacyName);
+          document.getElementById('renameBtn').classList.toggle('d-none', !(res.legacyName && isOwner));
+          renderTabs();
+          renderSection();
+        })
+        .withFailureHandler(function (err) {
+          showPageError('读取《系统设定》失败：' + formatOpError(err), loadAll);
+        })
+        .getSystemSettings();
+    }
+
+    // ---------- 画面 ----------
+    function renderTabs() {
+      const ul = document.getElementById('tabs');
+      ul.innerHTML = '';
+      SECTIONS.forEach((s) => {
+        const li = document.createElement('li');
+        li.className = 'nav-item';
+        const a = document.createElement('a');
+        a.className = 'nav-link' + (s.key === current ? ' active' : '');
+        a.dataset.key = s.key;
+        a.innerHTML = escapeHtml(s.label) + ' <span class="badge text-bg-light">' + (state[s.key] ? state[s.key].rows.length : 0) + '</span>' +
+          (isDirty(s.key) ? '<span class="dirty-dot" title="还没保存"></span>' : '');
+        li.appendChild(a);
+        ul.appendChild(li);
+      });
+    }
+
+    function renderSection() {
+      const def = sectionDef(current);
+      const editable = canEdit(current);
+      document.getElementById('sectionNote').innerHTML = def.note +
+        (editable ? '' : '<div class="text-danger fw-bold mt-1">🔒 你不是系统拥有者，这个清单只能看，不能改。</div>');
+      document.getElementById('searchBox').classList.toggle('d-none', !def.search);
+
+      let head = '<tr><th class="col-no">#</th>';
+      def.columns.forEach((c) => {
+        const cls = c.type === 'color' ? 'col-color' : (c.type === 'day' || c.type === 'month' ? 'col-day' : '');
+        head += '<th class="' + cls + '">' + escapeHtml(c.title) + (c.required ? ' <span class="text-danger">*</span>' : '') + '</th>';
+      });
+      head += '<th class="col-act">' + (editable ? '排序 / 删除' : '') + '</th></tr>';
+      document.getElementById('tableHead').innerHTML = head;
+
+      const rows = state[current].rows;
+      const body = document.getElementById('tableBody');
+      if (rows.length === 0) {
+        body.innerHTML = '<tr><td colspan="' + (def.columns.length + 2) + '" class="text-center text-muted py-3">（目前是空的' + (editable ? '，按下面「➕ 新增一行」' : '') + '）</td></tr>';
+      } else {
+        body.innerHTML = rows.map((r, i) => rowHtml(def, r, i, editable, rows.length)).join('');
+      }
+      document.getElementById('addRowBtn').disabled = !editable;
+      document.getElementById('saveBtn').disabled = !editable;
+      applySearch();
+      updateStatus();
+    }
+
+    function rowHtml(def, r, i, editable, total) {
+      const dis = editable ? '' : ' disabled';
+      let html = '<tr data-idx="' + i + '"><td class="col-no">' + (i + 1) + '</td>';
+      def.columns.forEach((c) => {
+        const v = r[c.field] == null ? '' : String(r[c.field]);
+        if (c.type === 'color') {
+          const has = HEX_COLOR_RE.test(v);
+          html += '<td class="col-color"><label class="color-box mb-0">' +
+            '<input type="checkbox" class="form-check-input" data-field="' + c.field + '" data-role="hasColor"' + (has ? ' checked' : '') + dis + '>' +
+            '<input type="color" class="form-control form-control-color" data-field="' + c.field + '" value="' + (has ? v : DEFAULT_PICK_COLOR) + '"' + (has && editable ? '' : ' disabled') + '>' +
+            '<span class="small text-muted">' + (has ? escapeHtml(v) : '不上色') + '</span></label></td>';
+        } else if (c.type === 'month') {
+          let opts = '<option value=""></option>';
+          for (let m = 1; m <= 12; m++) {
+            const mv = String(m).padStart(2, '0');
+            opts += '<option value="' + mv + '"' + (Number(v) === m ? ' selected' : '') + '>' + m + ' 月</option>';
+          }
+          html += '<td class="col-day"><select class="form-select" data-field="' + c.field + '"' + dis + '>' + opts + '</select></td>';
+        } else if (c.type === 'day') {
+          html += '<td class="col-day"><input type="number" min="1" max="31" step="1" class="form-control" data-field="' + c.field + '" value="' + escapeHtml(v ? Number(v) : '') + '"' + dis + '></td>';
+        } else {
+          html += '<td><input type="text" class="form-control" data-field="' + c.field + '" value="' + escapeHtml(v) + '"' + dis + '></td>';
+        }
+      });
+      html += '<td class="col-act">';
+      if (editable) {
+        html += '<button type="button" class="btn btn-outline-secondary btn-xs" data-act="up" title="往上移"' + (i === 0 ? ' disabled' : '') + '>↑</button> ' +
+          '<button type="button" class="btn btn-outline-secondary btn-xs" data-act="down" title="往下移"' + (i === total - 1 ? ' disabled' : '') + '>↓</button> ' +
+          '<button type="button" class="btn btn-outline-danger btn-xs" data-act="del" title="删除这一行">✕</button>';
+      }
+      return html + '</td></tr>';
+    }
+
+    function applySearch() {
+      const def = sectionDef(current);
+      const q = def.search ? document.getElementById('searchInput').value.replace(/\s+/g, '').toLowerCase() : '';
+      const rows = state[current].rows;
+      document.querySelectorAll('#tableBody tr[data-idx]').forEach((tr) => {
+        const r = rows[Number(tr.dataset.idx)];
+        const text = def.columns.map((c) => r[c.field] || '').join(' ').replace(/\s+/g, '').toLowerCase();
+        tr.classList.toggle('st-hidden-row', !!q && text.indexOf(q) === -1);
+      });
+    }
+
+    function updateStatus() {
+      const dirty = isDirty(current);
+      document.getElementById('statusText').innerHTML = dirty
+        ? '<span class="text-warning fw-bold">● 有修改还没保存</span>'
+        : '已和表格同步';
+      renderTabs();
+    }
+
+    // ---------- 编辑 ----------
+    document.getElementById('tabs').addEventListener('click', function (e) {
+      const a = e.target.closest('a[data-key]');
+      if (!a || a.dataset.key === current) return;
+      current = a.dataset.key;
+      document.getElementById('searchInput').value = '';
+      renderSection();
+    });
+
+    document.getElementById('tableBody').addEventListener('input', onCellChange);
+    document.getElementById('tableBody').addEventListener('change', onCellChange);
+
+    function onCellChange(e) {
+      const el = e.target;
+      const tr = el.closest('tr[data-idx]');
+      if (!tr || !el.dataset.field) return;
+      const row = state[current].rows[Number(tr.dataset.idx)];
+      const field = el.dataset.field;
+      if (el.dataset.role === 'hasColor') {
+        const picker = tr.querySelector('input[type=color][data-field="' + field + '"]');
+        picker.disabled = !el.checked;
+        row[field] = el.checked ? picker.value.toLowerCase() : '';
+        el.parentNode.querySelector('span').textContent = el.checked ? row[field] : '不上色';
+      } else if (el.type === 'color') {
+        row[field] = el.value.toLowerCase();
+        el.parentNode.querySelector('span').textContent = row[field];
+      } else if (el.type === 'number') {
+        row[field] = el.value === '' ? '' : String(el.value).padStart(2, '0');
+      } else {
+        row[field] = el.value;
+      }
+      updateStatus();
+    }
+
+    document.getElementById('tableBody').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const idx = Number(btn.closest('tr[data-idx]').dataset.idx);
+      const rows = state[current].rows;
+      if (btn.dataset.act === 'del') {
+        rows.splice(idx, 1);
+      } else {
+        const to = btn.dataset.act === 'up' ? idx - 1 : idx + 1;
+        if (to < 0 || to >= rows.length) return;
+        const tmp = rows[idx];
+        rows[idx] = rows[to];
+        rows[to] = tmp;
+      }
+      renderSection();
+    });
+
+    document.getElementById('addRowBtn').addEventListener('click', function () {
+      const def = sectionDef(current);
+      state[current].rows.push(def.blank());
+      document.getElementById('searchInput').value = '';
+      renderSection();
+      const last = document.querySelector('#tableBody tr[data-idx]:last-child input, #tableBody tr[data-idx]:last-child select');
+      if (last) {
+        last.scrollIntoView({ block: 'center' });
+        last.focus();
+      }
+    });
+
+    document.getElementById('searchInput').addEventListener('input', applySearch);
+
+    // ---------- 保存 ----------
+    // 前端先检查一次（后端还会再检查）：必填、重复、格式。回传第一个问题的说明，没问题回传 ''
+    function validate(key, rows) {
+      const seen = new Map();
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const line = '第 ' + (i + 1) + ' 行';
+        const t = (v) => String(v || '').trim();
+        let dupKey = '';
+        if (key === 'venues') {
+          if (!t(r.code) && !t(r.name)) continue;
+          if (!t(r.code)) return line + '的场地编号不能空白。';
+          dupKey = t(r.code);
+        } else if (key === 'units' || key === 'statuses') {
+          if (!t(r.name)) continue;
+          dupKey = t(r.name);
+        } else if (key === 'admins') {
+          if (!t(r.email) && !t(r.name)) continue;
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t(r.email))) return line + '的邮箱格式不对。';
+          dupKey = t(r.email);
+        } else {
+          if (!t(r.month) && !t(r.start) && !t(r.end)) continue;
+          if (!t(r.month)) return line + '要选月份。';
+          for (const f of ['start', 'end']) {
+            const n = Number(t(r[f]));
+            if (t(r[f]) && !(Number.isInteger(n) && n >= 1 && n <= 31)) return line + '的日期要填 1～31。';
+          }
+          if (!t(r.start) && !t(r.end)) return line + '至少要填开始日或结束日。';
+          continue;
+        }
+        const k = dupKey.replace(/\s+/g, '').toLowerCase();
+        if (seen.has(k)) return line + '「' + dupKey + '」跟第 ' + seen.get(k) + ' 行重复了。';
+        seen.set(k, i + 1);
+      }
+      if (key === 'venues' && !rows.some((r) => String(r.code || '').trim())) return '至少要留一个场地。';
+      return '';
+    }
+
+    document.getElementById('saveBtn').addEventListener('click', function () {
+      if (busy) return;
+      const key = current;
+      const def = sectionDef(key);
+      if (!isDirty(key)) {
+        showToast('没有修改，不用保存。');
+        return;
+      }
+      const rows = state[key].rows;
+      const problem = validate(key, rows);
+      if (problem) {
+        alert('⚠️ ' + problem);
+        return;
+      }
+      const saved = JSON.parse(state[key].savedJson);
+      const removed = removedNames(key, saved, rows);
+      let msg = '确定保存「' + def.label.replace(/^\S+\s/, '') + '」？保存后会直接写进《系统设定》表。';
+      if (removed.length) {
+        msg += '\n\n这次会删掉 ' + removed.length + ' 项：\n' + removed.slice(0, 10).join('、') + (removed.length > 10 ? ' …' : '');
+        if (key === 'venues') msg += '\n\n（删掉或改编号的场地，旧借用记录不会跟着改）';
+      }
+      if (!confirm(msg)) return;
+
+      busy = true;
+      showLoading(true, '💾 保存中…');
+      google.script.run
+        .withSuccessHandler(function (res) {
+          busy = false;
+          showLoading(false);
+          state[key] = { rows: res.rows.map((r) => Object.assign({}, r)), stamp: res.stamp, savedJson: JSON.stringify(res.rows) };
+          if (current === key) renderSection(); else renderTabs();
+          showToast('✅ 已保存。其他页面重新整理（Ctrl+F5）就会用新设定。');
+        })
+        .withFailureHandler(function (err) {
+          busy = false;
+          showLoading(false);
+          showToast(formatOpError(err), 'error');
+        })
+        .saveSystemSettingsSection(key, rows, state[key].stamp);
+    });
+
+    // 跟上次保存的版本比，列出被删掉的项目（给确认对话框用）
+    function removedNames(key, before, after) {
+      const label = (r) => key === 'venues' ? r.code : key === 'admins' ? r.email
+        : key === 'holidays' ? (Number(r.month) + ' 月 ' + [r.start, r.end].filter(Boolean).map(Number).join('～') + ' 日') : r.name;
+      const now = new Set(after.map((r) => String(label(r) || '').trim()));
+      return before.map((r) => String(label(r) || '').trim()).filter((x) => x && !now.has(x));
+    }
+
+    document.getElementById('reloadBtn').addEventListener('click', function () {
+      if (SECTIONS.some((s) => isDirty(s.key)) && !confirm('还没保存的修改（所有分页）都会不见，确定重新载入？')) return;
+      loadAll();
+    });
+
+    document.getElementById('renameBtn').addEventListener('click', function () {
+      if (!confirm('把试算表里的《场地编号》分页改名为《系统设定》？\n\n请先确认网页已经部署成新版本（新版两个名字都认得）。')) return;
+      showLoading(true, '处理中…');
+      google.script.run
+        .withSuccessHandler(function () {
+          showToast('✅ 已改名为《系统设定》');
+          loadAll();
+        })
+        .withFailureHandler(function (err) {
+          showLoading(false);
+          showToast(formatOpError(err), 'error');
+        })
+        .renameSettingsSheetToNewName();
+    });
+
+    window.addEventListener('beforeunload', function (e) {
+      if (SECTIONS.some((s) => isDirty(s.key))) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    document.addEventListener('DOMContentLoaded', function () {
+      google.script.run
+        .withSuccessHandler(function (url) {
+          if (url && url.indexOf('http') === 0) {
+            const back = document.getElementById('backLink');
+            back.href = url;
+            back.classList.remove('d-none');
+          }
+        })
+        .withFailureHandler(function () { })
+        .getWebAppUrl();
+      loadAll();
+    });
+  </script>
+</body>
+
+</html>

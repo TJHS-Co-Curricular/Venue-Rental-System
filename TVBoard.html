@@ -211,7 +211,7 @@
       background-color: var(--special-tint);
     }
 
-    /* 🏖️ 假期（《场地编号》表的假期设定）：整栏黄色底，跟矩阵总表/日历一致。
+    /* 🏖️ 假期（《系统设定》表的假期设定）：整栏黄色底，跟矩阵总表/日历一致。
        放在 is-today / has-special 后面所以优先显示黄色；特殊状态还是有顶部 🚧 小标签，
        借用记录的色块也是画在上面一层，不会被盖掉 */
     .day-col.is-holiday {
@@ -480,7 +480,7 @@
     }
 
     function pickTextColorForBg(hex) {
-      // 场地编号表里管理员手动上的底色深浅不一，简单算个亮度决定用白字还是深色字，
+      // 《系统设定》表里管理员手动上的底色深浅不一，简单算个亮度决定用白字还是深色字，
       // 避免例如亮黄色底配白字看不清楚
       const c = String(hex || '').replace('#', '');
       if (c.length !== 6) return '#ffffff';

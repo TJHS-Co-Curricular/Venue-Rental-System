@@ -75,6 +75,7 @@ function menuOpenPages() {
     ["📊 矩阵总表", "?page=table"],
     ["📅 日历", "?page=view"],
     ["📺 电视看板", "?page=tv"],
+    ["⚙️ 系统设定", "?page=settings"],
   ];
   const html =
     `<div style="font-family:sans-serif;font-size:15px;line-height:2.2">` +
@@ -83,7 +84,7 @@ function menuOpenPages() {
       .join("") +
     `</div>`;
   SpreadsheetApp.getUi().showModalDialog(
-    HtmlService.createHtmlOutput(html).setWidth(300).setHeight(220),
+    HtmlService.createHtmlOutput(html).setWidth(300).setHeight(260),
     "🌐 打开页面",
   );
 }

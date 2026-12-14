@@ -49,10 +49,17 @@ function doGet(e) {
         "<p style='margin-top:20px; font-size:15px;'>您的谷歌账户：<b style='color:#0056b3;'>" +
         escapeHtmlServer_(userEmail || "无法获取/未登录") +
         "</b> 不在合法的管理员白名单中。</p>" +
-        "<p style='color:#666; font-size:13px; margin-top:30px;'>※ 若您拥有管理权限，请联系系统创建者在《场地编号》工作表的【管理员邮箱】列中追加您的账号。</p>" +
+        "<p style='color:#666; font-size:13px; margin-top:30px;'>※ 若您拥有管理权限，请联系系统创建者在《系统设定》工作表的【管理员邮箱】列中追加您的账号。</p>" +
         "</div>",
     ))
       .setTitle("拒绝访问")
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  }
+
+  // ⚙️ 系统设定页面（场地、单位、管理员、假期、特殊状态种类），一样要先过上面的白名单
+  if (page === "settings") {
+    return withFavicon_(HtmlService.createTemplateFromFile("Settings").evaluate())
+      .setTitle("系统设定 · 场地借用系统")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
 
@@ -71,7 +78,7 @@ function escapeHtmlServer_(str) {
 }
 
 // ====================================================================
-// 👥 管理员名单（《场地编号》表的【管理员邮箱】【管理员姓名】两列）
+// 👥 管理员名单（《系统设定》表的【管理员邮箱】【管理员姓名】两列）
 // ====================================================================
 // 回传 Map<小写 email, 姓名>。【管理员姓名】这一列是可选的：没有这一列、或某一行
 // 没填姓名，该管理员还是在白名单里，只是自动带入「填写人」时只会显示 email。
@@ -79,7 +86,7 @@ function escapeHtmlServer_(str) {
 function readAdminDirectory_() {
   const directory = new Map();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName("场地编号");
+  const sheet = getSettingsSheet_();
   if (!sheet) return directory;
   const data = sheet.getDataRange().getValues();
   if (data.length <= 1) return directory;
@@ -100,7 +107,7 @@ function readAdminDirectory_() {
 
 /**
  * 🔑 白名单比对：脚本拥有者永远有权限（防止误操作把自己锁死），
- * 其他人必须出现在《场地编号》表的【管理员邮箱】列。
+ * 其他人必须出现在《系统设定》表的【管理员邮箱】列。
  */
 function checkAdminWhitelist_(email) {
   if (!email) return false;
@@ -179,7 +186,7 @@ function withScriptLock_(fn) {
 }
 
 // ⚡ 设定类资料（场地、单位颜色、假期、特殊状态类型）的缓存：这些资料每个公众页面、
-// 电视看板每次刷新都要读，但很少变动。直接编辑《场地编号》/《特殊状态》表的文字时，
+// 电视看板每次刷新都要读，但很少变动。直接编辑《系统设定》/《特殊状态》表的文字时，
 // onEdit(e) 会立刻清掉缓存；只改格子底色不会触发 onEdit，最多 CONFIG_CACHE_SECONDS 秒后生效。
 const CONFIG_CACHE_SECONDS = 300;
 const CONFIG_CACHE_KEYS = [
@@ -258,7 +265,7 @@ function ensureSpareRow_(sheet) {
   }
 }
 
-// 「填写人」留空时自动带入：《场地编号》表【管理员姓名】有填就显示"姓名 (email)"，
+// 「填写人」留空时自动带入：《系统设定》表【管理员姓名】有填就显示"姓名 (email)"，
 // 没填就只显示 email。
 // ⚠️ 以前是用 People API 读 "people/me"，但网页应用是"以部署者身份执行"，"me" 永远是
 // 拥有者本人——结果其他管理员留空时，全部被填成拥有者的名字。改成查管理员名单后就没这个问题，
@@ -294,6 +301,20 @@ const HEADERS = [
   "使用日期",
   "系统时间戳",
 ];
+// ⚙️ 设定表：场地、单位、管理员、假期、特殊状态种类都在这一张。2026-12-14 由《场地编号》
+// 改名为《系统设定》（维护者定）；旧名字照样认得，改名前后都不会断
+const SETTINGS_SHEET_NAME = "系统设定";
+const LEGACY_SETTINGS_SHEET_NAME = "场地编号";
+
+function getSettingsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName(SETTINGS_SHEET_NAME) || ss.getSheetByName(LEGACY_SETTINGS_SHEET_NAME);
+}
+
+function isSettingsSheetName_(name) {
+  return name === SETTINGS_SHEET_NAME || name === LEGACY_SETTINGS_SHEET_NAME;
+}
+
 const TRASH_SHEET_NAME = "已删除记录(回收站)";
 const AUDIT_SHEET_NAME = "操作日志";
 
@@ -454,7 +475,7 @@ function lastSpecialStatusRecordRow_(sheet) {
   return 1;
 }
 
-// 🚧 状态种类清单。维护者定（2026-12-07）：以《场地编号》的【状态】栏为准，网页的状态按钮跟着它增减。
+// 🚧 状态种类清单。维护者定（2026-12-07）：以《系统设定》的【状态】栏为准，网页的状态按钮跟着它增减。
 // 《特殊状态》表 A 列（旧的定义区）只剩两个用途：
 //   1. 【状态】栏的格子没上色时，借用 A 列同名状态的颜色；
 //   2. 【状态】栏已经没有的旧状态，以 legacy: true 接在后面：管理端不再显示成按钮，但旧记录照样有颜色。
@@ -480,9 +501,9 @@ function getSpecialStatusesFromSheet() {
   }
 }
 
-// 《场地编号》的状态栏（表头「特殊状态」或旧的「状态」，按表头文字找，忽略空格）；没有这张表或这一栏就回传 []
+// 《系统设定》的状态栏（表头「特殊状态」或旧的「状态」，按表头文字找，忽略空格）；没有这张表或这一栏就回传 []
 function readVenueSheetStatuses_() {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("场地编号");
+  const sheet = getSettingsSheet_();
   if (!sheet || sheet.getLastColumn() === 0) return [];
   const headers = sheet
     .getRange(1, 1, 1, sheet.getLastColumn())
@@ -530,7 +551,7 @@ function createSpecialStatusEntries(payload) {
   // 填写人跟借用记录同一个格式："姓名 (email)"（名单没填姓名就只有 email）。2026-12-01 以前只存 email
   const fillerLabel = getCurrentUserDisplayLabel_(operatorEmail);
 
-  // 场地编号 -> 场地名称 对照表，标记记录里直接存场地名称，方便之后不用每次都反查《场地编号》
+  // 场地编号 -> 场地名称 对照表，标记记录里直接存场地名称，方便之后不用每次都反查《系统设定》
   const venueNameMap = {};
   getVenuesFromSheet().forEach((v) => {
     venueNameMap[v.code] = v.name;
@@ -784,7 +805,7 @@ function isClubUnitCode(unitName) {
   return /^[A-Za-z]/.test(prefix);
 }
 
-// 🎨 读取《场地编号》工作表"单位"列里，管理员手动上的格子底色，按照该列由上到下的原始表格顺序
+// 🎨 读取《系统设定》工作表"单位"列里，管理员手动上的格子底色，按照该列由上到下的原始表格顺序
 // 整理成 [{ unit, color }, ...] 数组，给矩阵总表（Table.html）用颜色区分不同单位借用的格子，
 // 图例也照着这个顺序显示（改用数组而非物件返回，是为了避免"01"".."10"这种数字形态的
 // 键名被 JS 引擎按数字重新排序、打乱原本的表格顺序）。
@@ -798,7 +819,7 @@ function getUnitColorMap() {
 function readUnitColorMap_() {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName("场地编号");
+    const sheet = getSettingsSheet_();
     if (!sheet) return [];
     const lastRow = sheet.getLastRow();
     const lastColumn = sheet.getLastColumn();
@@ -829,7 +850,7 @@ function readUnitColorMap_() {
   }
 }
 
-// 🏖️ 读取《场地编号》工作表里的"假期设定"三列：【假期设定(月)】【开始(日期)】【结束(日期)】，
+// 🏖️ 读取《系统设定》工作表里的"假期设定"三列：【假期设定(月)】【开始(日期)】【结束(日期)】，
 // 整理成 [{ month, start, end }, ...]（都是数字，month 1~12、start/end 1~31），给矩阵总表 /
 // 日历视图 / 电视看板把假期日期的格子填成黄色底。
 // - 每年通用、不分年份：例如 01 | 05 | 14 代表"每年 1 月 5 日～14 日"是假期，跨年后
@@ -846,7 +867,7 @@ function getHolidaySettings() {
 function readHolidaySettings_() {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName("场地编号");
+    const sheet = getSettingsSheet_();
     if (!sheet) return [];
     const lastRow = sheet.getLastRow();
     const lastColumn = sheet.getLastColumn();
@@ -916,8 +937,8 @@ function getVenuesFromSheet() {
 function readVenuesFromSheet_() {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName("场地编号");
-    if (!sheet) throw new Error("找不到《场地编号》工作表（是否被改名或删除了？）");
+    const sheet = getSettingsSheet_();
+    if (!sheet) throw new Error("找不到《系统设定》工作表（是否被改名或删除了？）");
     const data = sheet.getDataRange().getValues();
     let venueList = [];
     for (let i = 1; i < data.length; i++) {
@@ -940,7 +961,7 @@ function getUnitsFromSheet() {
 function readUnitsFromSheet_() {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName("场地编号");
+    const sheet = getSettingsSheet_();
     if (!sheet) return [];
     const data = sheet.getDataRange().getValues();
     if (data.length <= 1) return [];
@@ -996,7 +1017,7 @@ function rowToRecordObj(headers, rowValues) {
 // 场地编号、回收站、操作日志都不是。
 function isRecordSheetName_(sheetName) {
   return !(
-    sheetName === "场地编号" ||
+    isSettingsSheetName_(sheetName) ||
     sheetName === TRASH_SHEET_NAME ||
     sheetName === AUDIT_SHEET_NAME ||
     sheetName === SPECIAL_STATUS_SHEET_NAME ||
@@ -1123,7 +1144,7 @@ function readRecordsForRange(startDateStr, endDateStr) {
 // ====================================================================
 // 📺 电视看板（TVBoard.html）专用：大讲堂 / 大礼堂 / 伯才堂
 // ====================================================================
-// 这三个场地在《场地编号》表格里的"场地编号"栏位本身存的就是中文名字
+// 这三个场地在《系统设定》表格里的"场地编号"栏位本身存的就是中文名字
 // （不是字母+数字的编号，例如 B001），所以这里直接用名字比对，
 // 跟 Admin.html 场地筛选按钮那边 MAJOR_HALL_NAMES 的判断逻辑保持一致——
 // 两边各自维护一份是因为一个跑在服务器（.gs），一个跑在浏览器（.html 里的 <script>），
@@ -1159,14 +1180,14 @@ function getTvBoardWeekData() {
     const weekStart = days[0];
     const weekEnd = days[6];
 
-    // 场地清单固定只留三大场所，且照 TV_BOARD_VENUE_NAMES 给的顺序排列（不是照《场地编号》
+    // 场地清单固定只留三大场所，且照 TV_BOARD_VENUE_NAMES 给的顺序排列（不是照《系统设定》
     // 表格里原本的行顺序），这样电视看板的版位每次开都固定在同样的位置
     const allVenues = getVenuesFromSheet();
     const venues = TV_BOARD_VENUE_NAMES.map(function (hallName) {
       const match = allVenues.find(function (v) {
         return v.code.indexOf(hallName) > -1 || v.name.indexOf(hallName) > -1;
       });
-      // 万一《场地编号》表格里还没有建这个场地（理论上不该发生），退回用名字本身兜底，
+      // 万一《系统设定》表格里还没有建这个场地（理论上不该发生），退回用名字本身兜底，
       // 至少电视看板不会直接崩掉、只是那个场地永远显示没有借用记录
       return match || { code: hallName, name: hallName };
     });
@@ -1842,7 +1863,7 @@ function getSheetForDate_(dateString) {
  * （第一次运行可能会跳出权限授权，照常允许即可）。只需要跑这一次——它会自动找出
  * 所有还是旧结构的月份工作表，把"时间"栏位原地拆成两栏，并把每一行既有的组合时间
  * 文本拆成开始/结束分别填入，其余栏位内容和位置都不受影响。已经是新结构、或本来
- * 就不是借用记录数据表（比如《场地编号》《已删除记录(回收站)》《操作日志》）的
+ * 就不是借用记录数据表（比如《系统设定》《已删除记录(回收站)》《操作日志》）的
  * 工作表会自动跳过。之后新增的记录会自动套用新结构，不需要再跑第二次。
  */
 function migrateAllSheetsToSplitTimeSchema() {
@@ -1937,7 +1958,7 @@ function fixTimeColumnFormattingLocked_() {
   sheets.forEach((sheet) => {
     if (sheet.getType() !== SpreadsheetApp.SheetType.GRID) return;
     const sheetName = sheet.getName();
-    if (sheetName === "场地编号" || sheetName === AUDIT_SHEET_NAME) return;
+    if (isSettingsSheetName_(sheetName) || sheetName === AUDIT_SHEET_NAME) return;
 
     const lastRow = sheet.getLastRow();
     const lastColumn = sheet.getLastColumn();
@@ -2036,7 +2057,7 @@ function fixTimeColumnFormattingLocked_() {
 // Markdown 本身表达不出来时，可以直接写 `<span style="color:...">文字</span>`），
 // 所以效果上跟"信任的 HTML"是同一回事，只是常见情况（标题/粗体/条列/链接）现在
 // 用 Markdown 语法写更省事。这张工作表本来就只有拿得到这份 Google Sheets 编辑权限
-// 的人（也就是本来就信任的管理员）才能改，风险跟他们能编辑《场地编号》表的单位
+// 的人（也就是本来就信任的管理员）才能改，风险跟他们能编辑《系统设定》表的单位
 // 颜色是同一个等级。
 const ANNOUNCEMENT_SHEET_NAME = "公告栏";
 const ANNOUNCEMENT_CONTENT_ROW = 2;
@@ -2157,9 +2178,9 @@ function onEdit(e) {
     const sheet = e.range.getSheet();
     const sheetName = sheet.getName();
 
-    // ⚡ 《场地编号》《特殊状态》的文字一被手动修改，就清掉设定缓存，页面下次读取就是最新的
+    // ⚡ 《系统设定》《特殊状态》的文字一被手动修改，就清掉设定缓存，页面下次读取就是最新的
     // （只改格子底色不会触发 onEdit，那种情况最多 5 分钟后缓存自动过期）
-    if (sheetName === "场地编号" || sheetName === SPECIAL_STATUS_SHEET_NAME) {
+    if (isSettingsSheetName_(sheetName) || sheetName === SPECIAL_STATUS_SHEET_NAME) {
       clearConfigCache_();
       return;
     }

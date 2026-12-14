@@ -10,7 +10,7 @@
  *
  * - 格子：单位编号 + 时间（同一格几笔就换行），底色 = 单位颜色；🚧 = 特殊状态；假期黄色。
  * - 第一张分页「说明与单位」：导出资讯、每月笔数、图例、单位对照（编号 → 单位全名）。
- * - 场地照《场地编号》的顺序；记录里的场地已经不在《场地编号》的，排在最后面另外标明。
+ * - 场地照《系统设定》的顺序；记录里的场地已经不在《系统设定》的，排在最后面另外标明。
  * - 借用记录只保留今年 + 去年（R-CU-02），所以某一年的记录最晚要在隔年年底前导出。
  *
  * 权限：管理员白名单（requireAdminAccess，菜单那边也先检查一次）。只读资料库、写的是另一个新文件，所以不拿写入锁
@@ -145,7 +145,7 @@ function writeExportMonthSheet_(sheet, year, month, records, statuses, venues, c
     dayInfo.push({ d: d, dow: dow, weekend: dow === 0 || dow === 6, holiday: holidayDays.has(d) });
   }
 
-  // 场地行：先照《场地编号》，再补上记录里有、但已经不在表里的场地
+  // 场地行：先照《系统设定》，再补上记录里有、但已经不在表里的场地
   const rows = venues.map((v) => ({ code: v.code, name: v.name && v.name !== v.code ? v.name : "" }));
   const rowIndex = new Map();
   rows.forEach((r, i) => rowIndex.set(r.code, i));
@@ -158,7 +158,7 @@ function writeExportMonthSheet_(sheet, year, month, records, statuses, venues, c
     if (!s) return -1;
     if (rowIndex.has(s)) return rowIndex.get(s);
     if (nameToCode.has(s)) return rowIndex.get(nameToCode.get(s));
-    rows.push({ code: s, name: "（已不在《场地编号》）" });
+    rows.push({ code: s, name: "（已不在《系统设定》）" });
     rowIndex.set(s, rows.length - 1);
     return rows.length - 1;
   };

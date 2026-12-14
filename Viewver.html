@@ -297,7 +297,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.8/locales/zh-cn.global.min.js"></script>
 
   <script>
-    let unitColorMap = new Map(); // 🎨 单位名 -> "#rrggbb"，来自《场地编号》"单位"列的手动格子底色（已排除学会团体）
+    let unitColorMap = new Map(); // 🎨 单位名 -> "#rrggbb"，来自《系统设定》"单位"列的手动格子底色（已排除学会团体）
     const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
     // 🛡️ XSS 防呆：把用户输入的文字转成安全的 HTML 实体，再塞进 innerHTML（图例用；
@@ -312,10 +312,10 @@
         .replace(/'/g, '&#039;');
     }
 
-    let specialStatusColorMap = new Map(); // 🚧 状态名 -> "#rrggbb"，来自《场地编号》【状态】栏
+    let specialStatusColorMap = new Map(); // 🚧 状态名 -> "#rrggbb"，来自《系统设定》【状态】栏
     let unitColorReady = Promise.resolve();
 
-    // 🏖️ 《场地编号》表的假期设定（每年通用的 [{month, start, end}]），只在打开页面时拉一次；
+    // 🏖️ 《系统设定》表的假期设定（每年通用的 [{month, start, end}]），只在打开页面时拉一次；
     // 包成 Promise 是因为日历的 events 回调可能比这个请求先跑，回调里 .then() 等它就好
     let holidaySettingsPromise = null;
     function loadHolidaySettingsOnce() {

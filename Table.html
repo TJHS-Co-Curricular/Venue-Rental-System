@@ -504,7 +504,7 @@
       background-color: #eef2ff !important;
     }
 
-    /* 🏖️ 假期（来自《场地编号》表的【假期设定(月)/开始(日期)/结束(日期)】）：整列填黄色底。
+    /* 🏖️ 假期（来自《系统设定》表的【假期设定(月)/开始(日期)/结束(日期)】）：整列填黄色底。
        放在 weekend/today 规则后面，优先级比它们高——假期遇到周末或今天都还是显示黄色
        （表头的"今天"蓝色标记例外，方便找到今天）。有借用记录的格子用 inline style 染单位色、
        带 !important，所以会盖过这里的黄色，借用信息不会被假期底色吃掉 */
@@ -612,7 +612,7 @@
           <span class="legend-label">🚧 特殊状态</span>
           <span class="legend-items" id="specialStatusLegendChips"></span>
         </div>
-        <!-- 🏖️ 当前浏览月份的假期日期（来自《场地编号》表的假期设定），这个月没有假期就藏起 -->
+        <!-- 🏖️ 当前浏览月份的假期日期（来自《系统设定》表的假期设定），这个月没有假期就藏起 -->
         <div class="legend-group d-none" id="holidayLegendRow">
           <span class="legend-label">🏖️ 假期</span>
           <span class="legend-items" id="holidayLegendChips"></span>
@@ -676,13 +676,13 @@
   <script>
     let bookingRecords = [];
     let staticVenues = [];
-    let unitColorList = []; // 🎨 [{unit, color}]，来自《场地编号》"单位"列的手动格子底色，严格保持表格原本的上下顺序
+    let unitColorList = []; // 🎨 [{unit, color}]，来自《系统设定》"单位"列的手动格子底色，严格保持表格原本的上下顺序
     let unitColorMap = new Map(); // 上面数组的查找版（unit -> color），矩阵格子染色时用
     let recordIndex = new Map(); // ⚡ 性能优化：日期+场地 -> 记录数组的索引，避免矩阵每一格都重新扫描全部记录
     let specialStatusColorList = []; // 🚧 [{name, color}]，来自《特殊状态》表 A 列的手动列出+上色，图例用
     let specialStatusList = []; // 🚧 当月的特殊状态标记 [{venueCode, venueName, status, color, date}]
     let specialStatusIndex = new Map(); // 🚧 日期+场地 -> 特殊状态数组的索引，跟 recordIndex 是同一个思路
-    let holidaySettings = []; // 🏖️ [{month, start, end}]，来自《场地编号》表的假期设定（每年通用，不分年份）
+    let holidaySettings = []; // 🏖️ [{month, start, end}]，来自《系统设定》表的假期设定（每年通用，不分年份）
     const weekdaysMap = ['日', '一', '二', '三', '四', '五', '六'];
     const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i; // 防呆：只接受标准 6 位色码，其他一律当作没设色处理
     const TOTAL_LOADS = 5; // 页面初始要并行等待的 5 个异步请求：场地列表 / 单位颜色映射 / 特殊状态类型 / 假期设定 / 当月记录(含特殊状态标记)
@@ -718,7 +718,7 @@
         checkAndRender(++loadCounter);
       }).getVenuesFromSheet();
 
-      // 🎨 拉取《场地编号》"单位"列的手动格子底色（已按表格原始顺序排好、且已排除学会团体），
+      // 🎨 拉取《系统设定》"单位"列的手动格子底色（已按表格原始顺序排好、且已排除学会团体），
       // 等下把矩阵里对应单位的格子染成同样的颜色
       google.script.run.withSuccessHandler(function (colorList) {
         unitColorList = colorList || [];
@@ -731,7 +731,7 @@
         checkAndRender(++loadCounter);
       }).getUnitColorMap();
 
-      // 🚧 拉取状态种类和颜色（《场地编号》【状态】栏），做图例跟矩阵染色用
+      // 🚧 拉取状态种类和颜色（《系统设定》【状态】栏），做图例跟矩阵染色用
       google.script.run.withSuccessHandler(function (list) {
         specialStatusColorList = list || [];
         renderSpecialStatusLegend();
@@ -741,7 +741,7 @@
         checkAndRender(++loadCounter);
       }).getSpecialStatusesFromSheet();
 
-      // 🏖️ 拉取《场地编号》表的假期设定（每年通用），矩阵里落在假期的日期整列填黄色。
+      // 🏖️ 拉取《系统设定》表的假期设定（每年通用），矩阵里落在假期的日期整列填黄色。
       // 只在打开页面时拉一次，之后切换月份直接用这份清单重新算，不用每次再问后端
       google.script.run.withSuccessHandler(function (list) {
         holidaySettings = list || [];
@@ -963,7 +963,7 @@
       }
     }
 
-    // 🎨 在工具条下方生成"🏢 行政单位："图例：严格按 unitColorList（后端已按《场地编号》表格
+    // 🎨 在工具条下方生成"🏢 行政单位："图例：严格按 unitColorList（后端已按《系统设定》表格
     // 原始顺序整理好、且已排除学会团体）的顺序显示，只列出真的有设色的单位
     function renderUnitLegend() {
       const row = document.getElementById('unitLegendRow');
@@ -1284,7 +1284,7 @@
 
           if (matches.length > 0) {
             cellClasses.push('clickable-cell');
-            // 🎨 按这一格里涉及的借用单位，套用《场地编号》表上设置的对应颜色（整格染色）；
+            // 🎨 按这一格里涉及的借用单位，套用《系统设定》表上设置的对应颜色（整格染色）；
             // 同一格如果有多个不同单位（同场地同天但时段不重叠的多笔借用），用斜向分段的渐层
             // 一次性把每个单位的颜色都展示出来，而不是只显示其中一个
             const cellColors = [];

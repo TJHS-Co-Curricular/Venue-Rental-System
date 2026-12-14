@@ -571,6 +571,8 @@
           <button class="btn btn-outline-secondary" onclick="openLinkInNewTab('tableLinkUrl')"
             title="点击在新窗口打开">点击</button>
         </div>
+        <a class="btn btn-outline-dark fw-bold d-none" id="settingsLink" target="_blank" rel="noopener"
+          title="场地、单位、管理员、假期、特殊状态种类">⚙️ 系统设定</a>
       </div>
     </div>
 
@@ -611,7 +613,7 @@
                 <div class="mb-2">
                   <label class="form-label small fw-bold text-primary mb-1" for="unit">借用单位</label>
                   <select class="form-select form-select-sm" id="unit" required>
-                    <option value="" disabled selected>正在从《场地编号》载入单位列表...</option>
+                    <option value="" disabled selected>正在从《系统设定》载入单位列表...</option>
                   </select>
                 </div>
                 <div class="mb-2">
@@ -665,7 +667,7 @@
                   </div>
                   <div class="d-flex flex-wrap gap-1 mb-2" id="venueBlockGroupFilters"></div>
                   <div class="venue-scroll-zone" id="venueCheckboxContainer">
-                    <div class="text-muted small text-center py-3">正在从《场地编号》加载场地列表...</div>
+                    <div class="text-muted small text-center py-3">正在从《系统设定》加载场地列表...</div>
                   </div>
                 </div>
               </div>
@@ -836,7 +838,7 @@
     let activeSearchQuery = '';
     // 🏢 楼栋分组固定为这几组：
     // - 「大栋」不是字母楼栋，是三个核心集会场所专用分组：大讲堂 / 大礼堂 / 伯才堂
-    //   （这三个场地的《场地编号》栏位本身存的就是中文名字，不是字母+数字的编号）
+    //   （这三个场地的《系统设定》栏位本身存的就是中文名字，不是字母+数字的编号）
     // - 场地编号第一个字母是 B/C/D/F 的，各自归到对应字母栋
     // - 除此之外（大栋三个场地以外、又不是 B/C/D/F 开头的任何场地）一律归到「其他」
     // 不再像以前那样动态扫描场地编号有哪些字母就生成哪些按钮。
@@ -1024,6 +1026,9 @@
           if (url && url.indexOf('http') === 0) {
             document.getElementById('viewerLinkUrl').value = url + "?page=view";
             document.getElementById('tableLinkUrl').value = url + "?page=table";
+            const settingsLink = document.getElementById('settingsLink');
+            settingsLink.href = url + "?page=settings";
+            settingsLink.classList.remove('d-none');
           }
         })
         .withFailureHandler(function () {
@@ -1043,7 +1048,7 @@
     });
 
     // 🚧 特殊状态：跟一般借用记录（venueOptions/globalSelectedVenues 共用左侧场地勾选）分开的独立小流程
-    let specialStatusTypes = []; // [{name, color, legacy?}]，来自《场地编号》【状态】栏；legacy = 只给旧记录上色，不显示成按钮
+    let specialStatusTypes = []; // [{name, color, legacy?}]，来自《系统设定》【状态】栏；legacy = 只给旧记录上色，不显示成按钮
     let selectedSpecialStatuses = new Set(); // 目前打勾选中的状态名称
 
     function loadSpecialStatusTypes() {
@@ -1065,7 +1070,7 @@
       container.innerHTML = '';
       const choices = specialStatusTypes.filter(s => !s.legacy);
       if (choices.length === 0) {
-        container.innerHTML = '<div class="text-muted small">《场地编号》的【状态】栏还没有列出任何状态，请先去表格里手动加几行（例如"维修"）。</div>';
+        container.innerHTML = '<div class="text-muted small">《系统设定》的【状态】栏还没有列出任何状态，请先去表格里手动加几行（例如"维修"）。</div>';
         return;
       }
       choices.forEach(s => {
@@ -1269,7 +1274,7 @@
           const unitSelect = document.getElementById('unit');
           unitSelect.innerHTML = '<option value="" disabled selected>-- 请选择借用单位 --</option>';
           if (!units || units.length === 0) {
-            unitSelect.innerHTML = '<option value="" disabled selected>⚠️ 未在《场地编号》中找到[单位]列数据</option>';
+            unitSelect.innerHTML = '<option value="" disabled selected>⚠️ 未在《系统设定》中找到[单位]列数据</option>';
             return;
           }
           units.forEach(u => {
@@ -1913,7 +1918,7 @@
     let matrixRequestSeq = 0;
     let matrixRecordIndex = new Map(); // "yyyy-MM-dd|场地编号" → 借用记录数组
     let matrixStatusIndex = new Map(); // "yyyy-MM-dd|场地编号" → 特殊状态数组
-    let matrixVenues = []; // 目前矩阵显示的场地（筛选后、按《场地编号》顺序），拖选按这个顺序算范围
+    let matrixVenues = []; // 目前矩阵显示的场地（筛选后、按《系统设定》顺序），拖选按这个顺序算范围
     let specialStatusAll = []; // readSpecialStatusList 的结果（含 id，取消状态要用）
     let unitColorMap = new Map();
     let holidaySettings = [];
@@ -2249,7 +2254,7 @@
         document.getElementById('matrixRetryBtn').addEventListener('click', () => loadMatrixMonth());
         return;
       }
-      // 按楼栋排（大栋 → B → C → D → F → 其它），同一栋里照《场地编号》原本的顺序
+      // 按楼栋排（大栋 → B → C → D → F → 其它），同一栋里照《系统设定》原本的顺序
       const groupOf = v => getBlockGroupKey(String(v.code || '').trim(), String(v.name || '').trim());
       matrixVenues = getMatrixFilteredVenues()
         .map((v, i) => ({ v, i, g: BLOCK_GROUP_ORDER.indexOf(groupOf(v)) }))
