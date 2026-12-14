@@ -716,7 +716,7 @@
         staticVenues = [];
         initLoadError = '场地列表载入失败：' + (err && err.message ? err.message : err);
         checkAndRender(++loadCounter);
-      }).getVenuesFromSheet();
+      }).getPublicData('venues');
 
       // 🎨 拉取《系统设定》"单位"列的手动格子底色（已按表格原始顺序排好、且已排除学会团体），
       // 等下把矩阵里对应单位的格子染成同样的颜色
@@ -729,7 +729,7 @@
         unitColorList = [];
         unitColorMap = new Map();
         checkAndRender(++loadCounter);
-      }).getUnitColorMap();
+      }).getPublicData('unitColors');
 
       // 🚧 拉取状态种类和颜色（《系统设定》【状态】栏），做图例跟矩阵染色用
       google.script.run.withSuccessHandler(function (list) {
@@ -739,7 +739,7 @@
       }).withFailureHandler(function () {
         specialStatusColorList = [];
         checkAndRender(++loadCounter);
-      }).getSpecialStatusesFromSheet();
+      }).getPublicData('specialTypes');
 
       // 🏖️ 拉取《系统设定》表的假期设定（每年通用），矩阵里落在假期的日期整列填黄色。
       // 只在打开页面时拉一次，之后切换月份直接用这份清单重新算，不用每次再问后端
@@ -749,7 +749,7 @@
       }).withFailureHandler(function () {
         holidaySettings = [];
         checkAndRender(++loadCounter);
-      }).getHolidaySettings();
+      }).getPublicData('holidays');
 
       // ⚡ 性能优化：总表一次只看一个月，改成只拉当前所选月份的数据，
       // 不再是每次打开都把系统里所有历史月份的记录一次性全部读出来
@@ -1137,7 +1137,7 @@
           nextRecords = [];
           finishOne();
         })
-        .readRecordsForMonth(selectedMonth);
+        .getPublicData('monthRecords', selectedMonth);
 
       google.script.run
         .withSuccessHandler(function (list) {
@@ -1148,7 +1148,7 @@
           nextStatuses = [];
           finishOne();
         })
-        .readSpecialStatusForMonth(selectedMonth);
+        .getPublicData('monthStatus', selectedMonth);
     }
 
     function onMonthChange() {

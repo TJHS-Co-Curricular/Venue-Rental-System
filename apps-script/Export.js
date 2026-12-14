@@ -40,15 +40,15 @@ function exportYearMatrix_(year) {
   const unitColorList = readUnitColorMap_();
   const unitColorMap = new Map(unitColorList.map((u) => [u.unit, u.color]));
   const holidays = readHolidaySettings_();
-  const statusColorMap = new Map(getSpecialStatusesFromSheet().map((s) => [s.name, s.color]));
-  const statuses = readSpecialStatusForRange(y + "-01-01", y + "-12-31");
+  const statusColorMap = new Map(getSpecialStatusesFromSheet_().map((s) => [s.name, s.color]));
+  const statuses = readSpecialStatusForRange_(y + "-01-01", y + "-12-31");
 
   // 先把 12 个月的记录读完，整年一笔都没有就不产生空文件
   const months = [];
   let total = 0;
   for (let m = 1; m <= 12; m++) {
     const key = y + "-" + String(m).padStart(2, "0");
-    const records = readRecordsForMonth(key);
+    const records = readRecordsForMonth_(key);
     total += records.length;
     months.push({ m: m, key: key, records: records });
   }

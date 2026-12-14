@@ -324,7 +324,7 @@
           google.script.run
             .withSuccessHandler(function (list) { resolve(list || []); })
             .withFailureHandler(function () { resolve([]); })
-            .getHolidaySettings();
+            .getPublicData('holidays');
         });
       }
       return holidaySettingsPromise;
@@ -373,7 +373,7 @@
             unitColorMap = new Map();
             resolve();
           })
-          .getUnitColorMap();
+          .getPublicData('unitColors');
       });
 
       // 🚧 跟矩阵总表共用同一个后端接口，拉取特殊状态类型的颜色设定，日历事件也用同样的颜色区分
@@ -386,7 +386,7 @@
         .withFailureHandler(function () {
           specialStatusColorMap = new Map();
         })
-        .getSpecialStatusesFromSheet();
+        .getPublicData('specialTypes');
 
       initCalendar();
     });
@@ -709,7 +709,7 @@
               alert('读取记录失败: ' + (err && err.message ? err.message : err));
               finishOne();
             })
-            .readRecordsForRange(startDateStr, endDateStr);
+            .getPublicData('rangeRecords', startDateStr, endDateStr);
 
           google.script.run
             .withSuccessHandler(function (list) {
@@ -719,7 +719,7 @@
             .withFailureHandler(function () {
               finishOne();
             })
-            .readSpecialStatusForRange(startDateStr, endDateStr);
+            .getPublicData('rangeStatus', startDateStr, endDateStr);
 
           loadHolidaySettingsOnce().then(function (holidays) {
             combinedEvents = combinedEvents.concat(buildHolidayBackgroundEvents(holidays, startDateStr, endDateStr));

@@ -1062,7 +1062,7 @@
           specialStatusTypes = [];
           renderSpecialStatusChips();
         })
-        .getSpecialStatusesFromSheet();
+        .getPublicData('specialTypes');
     }
 
     function renderSpecialStatusChips() {
@@ -1288,7 +1288,7 @@
           document.getElementById('unit').innerHTML =
             '<option value="" disabled selected>⚠️ 单位列表载入失败，请重新整理网页</option>';
         })
-        .getUnitsFromSheet();
+        .getPublicData('units');
     }
 
     function loadVenueDropdown() {
@@ -1315,7 +1315,7 @@
             '<div class="text-danger small text-center py-3">⚠️ 场地列表载入失败</div>';
           showPageError('⚠️ 无法载入场地列表：' + formatOpError(err), loadVenueDropdown);
         })
-        .getVenuesFromSheet();
+        .getPublicData('venues');
     }
 
     // 场地编号 → {tile, input}：用这个对照表找方块，不再把场地编号拼进 id / CSS 选择器 / onclick 字符串
@@ -2067,14 +2067,14 @@
           if (matrixLoaded) renderAdminMatrix();
         })
         .withFailureHandler(function () {})
-        .getUnitColorMap();
+        .getPublicData('unitColors');
       google.script.run
         .withSuccessHandler(function (list) {
           holidaySettings = list || [];
           if (matrixLoaded) renderAdminMatrix();
         })
         .withFailureHandler(function () {})
-        .getHolidaySettings();
+        .getPublicData('holidays');
     }
 
     function buildMatrixBlockFilter() {
@@ -2148,7 +2148,7 @@
           setMatrixNote('');
           renderAdminMatrix();
         })
-        .readRecordsForMonth(monthKey);
+        .adminReadMonth(monthKey);
     }
 
     function getHolidayDaysForMonth(monthNum, daysInMonth) {

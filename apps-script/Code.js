@@ -328,7 +328,7 @@ const AUDIT_SHEET_NAME = "操作日志";
 // 不占用时间段、不做冲突拦截，纯粹是"某场地在某天被标记成某种状态"，专门存在《特殊状态》这张表里。
 // 这张表一分为二用：
 //   A 列（从第 2 行开始）＝"状态类型定义区"：管理员手动列出可选的状态文字，并且可以手动
-//     帮那一格上底色——上色的逻辑跟"单位"列一模一样（getUnitColorMap() 那一套），色码就是
+//     帮那一格上底色——上色的逻辑跟"单位"列一模一样（getUnitColorMap_() 那一套），色码就是
 //     图例/矩阵总表/日历显示时用的颜色。新增新的状态种类，直接在这一列多打一行文字即可，
 //     不需要改代码。
 //   C 列开始＝"标记记录区"：每次管理端提交"特殊状态"，就会在这里新增一行，记录是哪个场地、
@@ -486,7 +486,7 @@ function lastSpecialStatusRecordRow_(sheet) {
 //   1. 【状态】栏的格子没上色时，借用 A 列同名状态的颜色；
 //   2. 【状态】栏已经没有的旧状态，以 legacy: true 接在后面：管理端不再显示成按钮，但旧记录照样有颜色。
 // 【状态】栏不存在或全空时，完全照 A 列。没上色的状态也会回传（color: ''）。
-function getSpecialStatusesFromSheet() {
+function getSpecialStatusesFromSheet_() {
   try {
     return getCachedConfig_("cfg:specialTypes", () => {
       const oldList = readStatusColumn_(getOrCreateSpecialStatusSheet_(), 1);
@@ -559,7 +559,7 @@ function createSpecialStatusEntries(payload) {
 
   // 场地编号 -> 场地名称 对照表，标记记录里直接存场地名称，方便之后不用每次都反查《系统设定》
   const venueNameMap = {};
-  getVenuesFromSheet().forEach((v) => {
+  getVenuesFromSheet_().forEach((v) => {
     venueNameMap[v.code] = v.name;
   });
 
@@ -601,7 +601,7 @@ function createSpecialStatusEntries(payload) {
   });
 }
 
-// 读取某个日期区间内的特殊状态标记（Table.html/Viewver.html 用，逻辑对齐 readRecordsForRange：
+// 读取某个日期区间内的特殊状态标记（Table.html/Viewver.html 用，逻辑对齐 readRecordsForRange_：
 // 传回的 date 已经统一转回 "yyyy-MM-dd"，方便前端直接用字符串比较）
 // 旧的特殊状态记录「填写人」只存了 email；显示时查管理员名单补成 "姓名 (email)"，跟借用记录一致。
 // 名单只在真的遇到纯 email 时读一次；查不到姓名就保持原样。只改回传的文字，表格不动
@@ -622,13 +622,13 @@ function makeSpecialStatusFillerLabeler_() {
   };
 }
 
-function readSpecialStatusForRange(startDateStr, endDateStr) {
+function readSpecialStatusForRange_(startDateStr, endDateStr) {
   try {
     if (!startDateStr || !endDateStr) return [];
     const sheet = getOrCreateSpecialStatusSheet_();
     const data = readSpecialStatusRecordBlock_(sheet).data;
     if (data.length === 0) return [];
-    const colorMap = new Map(getSpecialStatusesFromSheet().map((s) => [s.name, s.color]));
+    const colorMap = new Map(getSpecialStatusesFromSheet_().map((s) => [s.name, s.color]));
     const idIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("ID");
     const venueIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("场地编号");
     const venueNameIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("场地名称");
@@ -659,8 +659,8 @@ function readSpecialStatusForRange(startDateStr, endDateStr) {
   }
 }
 
-// 包一层给 Table.html 用（矩阵总表按月看），内部还是走 readSpecialStatusForRange
-function readSpecialStatusForMonth(monthKey) {
+// 包一层给 Table.html 用（矩阵总表按月看），内部还是走 readSpecialStatusForRange_
+function readSpecialStatusForMonth_(monthKey) {
   try {
     if (!monthKey) return [];
     const parts = monthKey.split("-");
@@ -670,7 +670,7 @@ function readSpecialStatusForMonth(monthKey) {
     const daysInMonth = new Date(y, m, 0).getDate();
     const startStr = monthKey + "-01";
     const endStr = monthKey + "-" + String(daysInMonth).padStart(2, "0");
-    return readSpecialStatusForRange(startStr, endStr);
+    return readSpecialStatusForRange_(startStr, endStr);
   } catch (err) {
     return [];
   }
@@ -819,7 +819,7 @@ function isClubUnitCode_(unitName) {
 // - 同一单位如果在多行上了不同颜色，取第一个出现的颜色为准
 // - 没有特别上色（默认白色/透明）的单位不会出现在这份清单里
 // - 🆕"学会团体"（字母开头编号，如 A-摄影学会）一律跳过，矩阵总表只显示"学校行政团体"（数字编号）的颜色
-function getUnitColorMap() {
+function getUnitColorMap_() {
   return getCachedConfig_("cfg:unitColors", readUnitColorMap_);
 }
 
@@ -867,7 +867,7 @@ function readUnitColorMap_() {
 // - 只填了开始或只填了结束，就当作只有那一天放假；开始 > 结束会自动对调
 // - 月份那格有填、但开始/结束都空着（例如 03、04 那几行），代表那个月没有假期，直接跳过
 // - 表头比对时会忽略空格、全形/半形括号的差异，所以写成「假期设定（月）」也认得出来
-function getHolidaySettings() {
+function getHolidaySettings_() {
   return getCachedConfig_("cfg:holidays", readHolidaySettings_);
 }
 
@@ -937,7 +937,7 @@ function readHolidaySettings_() {
   }
 }
 
-function getVenuesFromSheet() {
+function getVenuesFromSheet_() {
   return getCachedConfig_("cfg:venues", readVenuesFromSheet_);
 }
 
@@ -961,7 +961,7 @@ function readVenuesFromSheet_() {
   }
 }
 
-function getUnitsFromSheet() {
+function getUnitsFromSheet_() {
   return getCachedConfig_("cfg:units", readUnitsFromSheet_);
 }
 
@@ -1073,7 +1073,7 @@ function readRecordsForAdmin(rangeKey) {
 
 // ⚡ 性能优化：Table.html 矩阵总表一次只看一个月，没必要每次都拉全部历史月份的数据。
 // 只读取 monthKey（如 "2026-09"）对应的那张月份工作表。
-function readRecordsForMonth(monthKey) {
+function readRecordsForMonth_(monthKey) {
   try {
     if (!monthKey) return [];
     const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1099,7 +1099,7 @@ function readRecordsForMonth(monthKey) {
 // FullCalendar 会带出当前可视区间的起讫日期（月视图通常还会带出前后月份的补白日子，
 // 横跨 2~3 个月），这里改成只读取跟 [startDateStr, endDateStr] 这个区间有交集的月份
 // 工作表，读出来的行也只保留真正落在区间内的那些。
-function readRecordsForRange(startDateStr, endDateStr) {
+function readRecordsForRange_(startDateStr, endDateStr) {
   try {
     if (!startDateStr || !endDateStr) return [];
     const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1160,7 +1160,7 @@ const TV_BOARD_VENUE_NAMES = ["大讲堂", "大礼堂", "伯才堂"];
 
 // 电视看板一次把「这一周」三个场地要用到的资料全部算好再回传，前端只管照着画格子，
 // 不用自己再算日期区间、也不用额外呼叫好几次 google.script.run。
-function getTvBoardWeekData() {
+function getTvBoardWeekData_() {
   try {
     const tz = Session.getScriptTimeZone();
     const now = new Date();
@@ -1189,7 +1189,7 @@ function getTvBoardWeekData() {
 
     // 场地清单固定只留三大场所，且照 TV_BOARD_VENUE_NAMES 给的顺序排列（不是照《系统设定》
     // 表格里原本的行顺序），这样电视看板的版位每次开都固定在同样的位置
-    const allVenues = getVenuesFromSheet();
+    const allVenues = getVenuesFromSheet_();
     const venues = TV_BOARD_VENUE_NAMES.map(function (hallName) {
       const match = allVenues.find(function (v) {
         return v.code.indexOf(hallName) > -1 || v.name.indexOf(hallName) > -1;
@@ -1204,13 +1204,13 @@ function getTvBoardWeekData() {
       }),
     );
 
-    const weekRecords = readRecordsForRange(weekStart, weekEnd).filter(
+    const weekRecords = readRecordsForRange_(weekStart, weekEnd).filter(
       function (r) {
         return venueCodeSet.has(r["场地"]);
       },
     );
 
-    const weekSpecial = readSpecialStatusForRange(weekStart, weekEnd).filter(
+    const weekSpecial = readSpecialStatusForRange_(weekStart, weekEnd).filter(
       function (s) {
         return venueCodeSet.has(s.venueCode);
       },
@@ -1223,13 +1223,13 @@ function getTvBoardWeekData() {
       venues: venues,
       records: weekRecords,
       specialStatus: weekSpecial,
-      unitColors: getUnitColorMap(),
+      unitColors: getUnitColorMap_(),
       // 🏢🚧 顶部"行政单位"/"特殊状态"图例用的颜色对照表，跟 Table.html 矩阵总表
-      // 是完全同一套数据来源（getUnitColorMap() / getSpecialStatusesFromSheet()），
+      // 是完全同一套数据来源（getUnitColorMap_() / getSpecialStatusesFromSheet_()），
       // 一起塞进这个函数的回传值，电视看板不用为了图例再多打一次 RPC
-      specialStatusTypes: getSpecialStatusesFromSheet(),
+      specialStatusTypes: getSpecialStatusesFromSheet_(),
       // 🏖️ 假期设定（每年通用的 [{month, start, end}]），前端把落在假期的那几天整列填黄色
-      holidays: getHolidaySettings(),
+      holidays: getHolidaySettings_(),
     };
   } catch (err) {
     throw new Error(err.message);
@@ -2111,7 +2111,7 @@ function getOrCreateAnnouncementSheet_() {
   return sheet;
 }
 
-function getAnnouncementContent() {
+function getAnnouncementContent_() {
   try {
     const sheet = getOrCreateAnnouncementSheet_();
     const markdown = String(
@@ -2143,7 +2143,7 @@ function getAnnouncementContent() {
 }
 
 // 📢 Admin.html「矩阵总表公告栏」编辑区的保存按钮呼叫这个函数：直接把管理端大文本框
-// 打的 Markdown 写回《公告栏》工作表 A2 格（跟 getAnnouncementContent() 读的是同一格）。
+// 打的 Markdown 写回《公告栏》工作表 A2 格（跟 getAnnouncementContent_() 读的是同一格）。
 //
 // ⚠️ 这里是用 Apps Script API（Range.setValue()）写入的，不是"真人在 Google Sheets
 // 界面手动编辑"，所以不会触发下面的 onEdit(e) 简易触发器——因此这里要自己顺手把

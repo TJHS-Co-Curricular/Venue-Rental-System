@@ -46,9 +46,9 @@ function freshEnv(opts) {
   const PUBLIC_OK = [
     'doGet', 'onOpen', 'onEdit',                        // 页面入口、简易触发器
     'cleanupOldTrashAndAuditLogs',                       // 定时触发器（里面用 isGenuineTriggerEvent_ 检查）
-    'getVenuesFromSheet', 'getUnitsFromSheet', 'getUnitColorMap', 'getSpecialStatusesFromSheet', 'getHolidaySettings',
-    'readRecordsForMonth', 'readRecordsForRange', 'readSpecialStatusForMonth', 'readSpecialStatusForRange',
-    'getTvBoardWeekData', 'getAnnouncementContent', 'getWebAppUrl',
+    'getPublicData',                                     // 公开资料的唯一出口（白名单，Public.js）
+    'getTvBoardWeekData',                                // 过渡：旧的电视看板网页叫这个，转给 getPublicData
+    'getWebAppUrl',                                      // 只回传网址（电视看板重新载入前检查网络）
     'requireAdminAccess',                                // 旧名字，只是转叫 requireAdmin_()
   ];
   const GUARD = /require(Admin|User|Owner)_\(|requireAdminAccess\(/;
@@ -114,15 +114,15 @@ function freshEnv(opts) {
   throws('校验：结束早于开始', () => as(ADMIN, () => g.createRecord(Object.assign({}, rec, { useDate: '2026-12-25', endDate: '', timeStart: '10:00', timeEnd: '09:00' }))), /⛔/);
   throws('校验：一次超过 200 笔', () => as(ADMIN, () => g.createRecord(Object.assign({}, rec, { useDate: '2026-01-01', endDate: '2026-12-31', timeStart: '06:00', timeEnd: '07:00' }))), /⛔/);
 
-  const recs = g.readRecordsForMonth('2026-12');
+  const recs = g.readRecordsForMonth_('2026-12');
   ok('读取：日期换成 yyyy-MM-dd、有组合时间', recs.length === 5 && recs[0].使用日期 === '2026-12-20' && recs[0].时间 === '08:00-10:00', recs[0]);
   const id = recs[0].ID, stamp = recs[0].系统时间戳;
   as(ADMIN, () => g.updateRecord(id, { venues: ['A101'], useDate: '2026-12-22', event: '改过', unit: '01-测试单位甲', timeStart: '13:00', timeEnd: '14:00' }, '2026-12'));
-  const after = g.readRecordsForMonth('2026-12').find(x => x.ID === id);
+  const after = g.readRecordsForMonth_('2026-12').find(x => x.ID === id);
   ok('修改：原地更新、保留系统时间戳', after && after.活动 === '改过' && after.系统时间戳 === stamp, after);
   ok('修改：旧版本进回收站', ss.getSheetByName('已删除记录(回收站)').rows().length === 1);
   const del = as(ADMIN, () => g.batchDeleteRecords([id, recs[1].ID], ['2026-12']));
-  ok('删除：2 笔', del.count === 2 && g.readRecordsForMonth('2026-12').length === 3, del);
+  ok('删除：2 笔', del.count === 2 && g.readRecordsForMonth_('2026-12').length === 3, del);
   ok('删除：进回收站', ss.getSheetByName('已删除记录(回收站)').rows().length === 3);
   throws('修改：已删除的不会复活', () => as(ADMIN, () => g.updateRecord(id, { venues: ['A101'], useDate: '2026-12-22', event: 'x', unit: 'y', timeStart: '13:00', timeEnd: '14:00' }, '2026-12')), /⛔/);
 
@@ -130,7 +130,7 @@ function freshEnv(opts) {
   const batch = as(ADMIN, () => g.readBatch(stamp));
   ok('整批：读出同批剩下的记录', batch.length === 2, batch);
   as(ADMIN, () => g.updateBatch(stamp, batch.map(x => x.ID), { venues: ['A102'], useDate: '2026-12-28', endDate: '2026-12-29', event: '整批改', unit: '01-测试单位甲', timeStart: '15:00', timeEnd: '16:00' }));
-  const nb = g.readRecordsForMonth('2026-12').filter(x => x.系统时间戳 === stamp);
+  const nb = g.readRecordsForMonth_('2026-12').filter(x => x.系统时间戳 === stamp);
   ok('整批：沿用系统时间戳、换成新设定', nb.length === 2 && nb.every(x => x.活动 === '整批改' && x.场地 === 'A102'), nb);
   throws('整批：别人改过就拒绝', () => as(ADMIN, () => g.updateBatch(stamp, ['ID_不存在'], { venues: ['A102'], useDate: '2026-12-28', event: 'x', unit: 'y', timeStart: '15:00', timeEnd: '16:00' })), /⛔/);
 }
@@ -150,7 +150,7 @@ function freshEnv(opts) {
   ok('特殊状态：删掉 2 笔剩 2 笔', as(ADMIN, () => g.readSpecialStatusList()).length === 2);
   throws('权限：特殊状态清单（含 email）只给管理员', () => as(NOBODY, () => g.readSpecialStatusList()), /权限不足/);
   ok('特殊状态：A 栏定义没有被删', JSON.stringify(aCol()) === JSON.stringify(before), [before, aCol()]);
-  const types = g.getSpecialStatusesFromSheet();
+  const types = g.getSpecialStatusesFromSheet_();
   ok('特殊状态：种类读《系统设定》【特殊状态】栏 + 底色', types[0].name === '维修' && types[0].color === '#00ff00', types);
 }
 
@@ -162,12 +162,71 @@ function freshEnv(opts) {
   ok('设定：读出 5 个清单', ['venues', 'units', 'admins', 'holidays', 'statuses'].every(k => s.sections[k]), Object.keys(s.sections));
   const venues = s.sections.venues.rows.concat([{ code: 'A103', name: '测试课室三' }]);
   const r = as(ADMIN, () => g.saveSystemSettingsSection('venues', venues, s.sections.venues.stamp));
-  ok('设定：保存场地', r.success && g.getVenuesFromSheet().some(v => v.code === 'A103'), r);
+  ok('设定：保存场地', r.success && g.getVenuesFromSheet_().some(v => v.code === 'A103'), r);
   throws('设定：页面打开后被改过就拒绝', () => as(ADMIN, () => g.saveSystemSettingsSection('venues', venues, s.sections.venues.stamp)), /被改过/);
   ok('设定：有操作日志', ss.getSheetByName('操作日志').rows().some(x => x[1] === '修改系统设定'));
 }
 
-/* ===== 6. 项目结构 ===== */
+/* ===== 6. 公开资料只经过 getPublicData（白名单），不给 email ===== */
+{
+  const env = freshEnv();
+  const { g, as } = env;
+  as(ADMIN, () => g.createRecord({ venues: ['A101'], useDate: '2026-12-20', event: '测试活动', unit: '01-测试单位甲', timeStart: '08:00', timeEnd: '10:00' }));
+  as(ADMIN, () => g.createRecord({ venues: ['A102'], useDate: '2026-12-20', event: '测试活动二', unit: '01-测试单位甲', timeStart: '08:00', timeEnd: '10:00', filler: '测试老师 (t9@test.tjhs)' }));
+  as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['A101'], statusNames: ['维修'], useDate: '2026-12-21' }));
+  const pubJson = JSON.stringify([
+    as('', () => g.getPublicData('monthRecords', '2026-12')), as('', () => g.getPublicData('rangeRecords', '2026-12-01', '2026-12-31')),
+    as('', () => g.getPublicData('monthStatus', '2026-12')), as('', () => g.getPublicData('rangeStatus', '2026-12-01', '2026-12-31')),
+  ]);
+  ok('公开：不用登入读得到资料', /测试活动二/.test(pubJson) && /维修/.test(pubJson));
+  ok('公开：没有 email', !/@/.test(pubJson), pubJson.match(/[^"]*@[^"]*/g));
+  ok('公开：填写人只留姓名', /"填写人":"测试主任"/.test(pubJson) && /"填写人":"测试老师"/.test(pubJson), pubJson.slice(0, 300));
+  ok('公开：没有 ID、系统时间戳（白名单栏位）', !/"ID"|系统时间戳|"id"/.test(pubJson));
+  ok('公开：只有 email 的旧填写人 →「管理员」', g.publicFiller_('a@test.tjhs') === '管理员' && g.publicFiller_('') === '' && g.publicFiller_('张老师') === '张老师');
+  const tv = as('', () => g.getTvBoardWeekData());
+  ok('公开：电视看板（过渡用旧名字）一样经过白名单', tv && Array.isArray(tv.records) && !/@/.test(JSON.stringify(tv)), tv);
+  throws('公开：不认得的种类', () => g.getPublicData('__proto__'), /不认得/);
+  throws('公开：不认得的种类（内部函数名）', () => g.getPublicData('constructor'), /不认得/);
+  throws('公开：日期范围太大', () => g.getPublicData('rangeRecords', '2020-01-01', '2026-12-31'), /太大/);
+  throws('公开：月份格式不对', () => g.getPublicData('monthRecords', '2026-12-01'), /格式/);
+  const full = as(ADMIN, () => g.adminReadMonth('2026-12'));
+  ok('管理端：完整资料（ID、email）', full.length === 2 && full[0].ID && /@/.test(full[0].填写人), full[0]);
+  throws('管理端：没登记的人读不到完整资料', () => as(NOBODY, () => g.adminReadMonth('2026-12')), /权限不足/);
+
+  // 网页叫的后端函数：都要存在；公开页面只能叫 getPublicData / getWebAppUrl
+  const fnNames = new Set(env.names);
+  // 从 google.script.run 往后读，括号外的「.名字(」就是这一串的方法；遇到括号外的 ; 结束
+  const called = f => {
+    const s = read(f), out = new Set();
+    for (const m of s.matchAll(/google\.script\.run/g)) {
+      let depth = 0, quote = '';
+      for (let i = m.index + m[0].length; i < s.length; i++) {
+        const c = s[i];
+        if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue; }
+        if (c === '"' || c === "'" || c === '`') { quote = c; continue; }
+        if (c === '(' || c === '{' || c === '[') depth++;
+        else if (c === ')' || c === '}' || c === ']') depth--;
+        else if (depth === 0 && c === ';') break;
+        else if (depth === 0 && c === '.') {
+          const t = /^\.\s*([A-Za-z0-9_]+)\s*\(/.exec(s.slice(i, i + 80));
+          if (t && !/^with/.test(t[1])) out.add(t[1]);
+        }
+        if (depth < 0) break;
+      }
+    }
+    return Array.from(out);
+  };
+  const missing = [], leaky = [];
+  for (const f of htmlFiles) for (const n of called(f)) {
+    if (!fnNames.has(n)) missing.push(f + ' ' + n);
+    else if (['Table.html', 'Viewver.html', 'TVBoard.html'].includes(f) && !['getPublicData', 'getWebAppUrl'].includes(n)) leaky.push(f + ' ' + n);
+  }
+  ok('网页：叫的后端函数都存在', !missing.length, missing);
+  ok('网页：找得到 google.script.run 的呼叫', htmlFiles.reduce((n, f) => n + called(f).length, 0) >= 15);
+  ok('网页：公开页面只叫 getPublicData / getWebAppUrl', !leaky.length, leaky);
+}
+
+/* ===== 7. 项目结构 ===== */
 {
   const gi = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
   ok('结构：.clasp.json 不进 git', /^\.clasp\.json$/m.test(gi));
@@ -179,7 +238,7 @@ function freshEnv(opts) {
   })());
 }
 
-/* ===== 7. push.js：版本号、CHANGELOG、README 一起改 ===== */
+/* ===== 8. push.js：版本号、CHANGELOG、README 一起改 ===== */
 {
   const { plan } = require(path.join(ROOT, 'push.js'));
   const p = plan({ config: "var APP_VERSION = '1.2.3';\nvar APP_DATE = '2026-01-01';", changelog: '# 更新记录\n\n---\n\n## 1.2.3（2026-01-01）\n', readme: '> 系统版本：**1.2.3**（2026-01-01）' }, 'minor', '加了测试', '2026-12-14');
