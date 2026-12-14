@@ -1,5 +1,24 @@
-# 配置文件
+# 个人资料、密钥（绝对不要上传）
 .clasp.json
-
-# 文件夹（带空格直接书写即可）
+.clasprc.json
+data/
+output/
+logs/
+cache/
+*.xlsx
+*.csv
+# 暂存
+~$*
+*.tmp
+*.log
+*.bak
+Thumbs.db
+desktop.ini
+.DS_Store
+node_modules/
+.vscode/
+.idea/
+.claude/settings.local.json
+.preview/
+# Claude 应用留下的文件
 Claude outputs/
