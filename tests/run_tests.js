@@ -75,6 +75,41 @@ function freshEnv(opts) {
   ok('规矩：顶层名字不重复（共享全局作用域，重复会让整个项目载入失败）', !!env.g.doGet);
 }
 
+/* ===== 1b. 网页外观（70-web-ui.md） ===== */
+{
+  const th = read('Theme.html');
+  ok('外观：深色模式三段都有', /prefers-color-scheme: dark/.test(th) && /:root:not\(\[data-theme="light"\]\)/.test(th) && /:root\[data-theme="dark"\]/.test(th));
+  ok('外观：用规范的颜色变量名字', ['--bg', '--surface', '--surface-2', '--line', '--text', '--text-2', '--muted', '--accent', '--accent-soft', '--accent-ink', '--good', '--warn', '--bad', '--good-soft', '--warn-soft', '--bad-soft', '--radius', '--shadow', '--font', '--mono'].every(v => th.includes(v + ':')));
+  const hard = htmlFiles.filter(f => f !== 'Theme.html').map(f => [f, read(f).match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []]).filter(x => x[1].length);
+  ok('外观：网页组件里不写死颜色（只在 Theme.html）', !hard.length, hard);
+  const OLD = /var\(--(ink|page-bg|panel-bg|header-bg|grid-line|grid-line-soft|accent-dark)\)/;
+  ok('外观：不再用旧的颜色变量名字', htmlFiles.every(f => !OLD.test(read(f))), htmlFiles.filter(f => OLD.test(read(f))));
+  ok('外观：每页都载入 Theme', htmlFiles.filter(f => f !== 'Theme.html').every(f => /include_\('Theme'\)/.test(read(f))));
+  // 本项目例外（CLAUDE.md）：Bootstrap 5.3.0、FullCalendar 6.1.8 从 jsdelivr 读，版本固定；其他外网资源一律不准
+  const CDN_OK = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(bootstrap@5\.3\.0|fullcalendar@6\.1\.8|@fullcalendar\/core@6\.1\.8)\//;
+  const ext = []; htmlFiles.forEach(f => { for (const m of read(f).matchAll(/<(?:script|link)[^>]+(?:src|href)="(https?:[^"]+)"/g)) if (!CDN_OK.test(m[1])) ext.push(f + ' ' + m[1]); });
+  ok('外观：网页不连外网（只有例外名单里的固定版本 CDN）', !ext.length, ext);
+
+  // 把模板「算出来」：include_ 换成文件内容、<?= ?> 换成值
+  const render = (file, vars) => {
+    const src = read(file).replace(/<\?!=\s*include_\('(\w+)'\)\s*;?\s*\?>/g, (m, n) => read(n + '.html'));
+    let code = 'let out = "";\n', i = 0, m; const re = /<\?(=|!=)?([\s\S]*?)\?>/g;
+    while ((m = re.exec(src))) { code += 'out += ' + JSON.stringify(src.slice(i, m.index)) + ';\n'; code += m[1] ? 'out += (' + m[2].replace(/;\s*$/, '') + ');\n' : m[2] + '\n'; i = re.lastIndex; }
+    return new Function(...Object.keys(vars), code + 'out += ' + JSON.stringify(src.slice(i)) + ';\nreturn out;')(...Object.values(vars));
+  };
+  const V = { ver: '9.9.9', year: '2026', name: '测试系统' };
+  const pages = ['Admin', 'Settings', 'Table', 'Viewver', 'TVBoard'];
+  const out = {}; let syn = '';
+  pages.forEach(p => {
+    out[p] = render(p + '.html', V);
+    try { new Function([...out[p].matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x => x[1]).join('\n;\n')); } catch (e) { syn += p + '：' + e.message + '  '; }
+  });
+  ok('网页：每页的程序语法都对', !syn, syn);
+  ok('外观：页脚 © 年份 循人中学 · 程序名 · v版本号', pages.every(p => /© 2026 循人中学 · 测试系统 · v9\.9\.9/.test(out[p])), pages.filter(p => !/© 2026 循人中学/.test(out[p])));
+  // 本项目例外：电视看板挂在墙上没人按，不放切换按钮，跟着电视的系统设定
+  ok('外观：右上角有「自动 / 亮 / 暗」切换（电视看板除外）', pages.filter(p => p !== 'TVBoard').every(p => /id="themeBtn"/.test(out[p])));
+}
+
 /* ===== 2. 权限与页面 ===== */
 {
   const env = freshEnv();
@@ -88,6 +123,8 @@ function freshEnv(opts) {
   const set = as(ADMIN, () => g.doGet({ parameter: { page: 'settings' } }));
   ok('页面：?page=settings = 系统设定', set.file === 'Settings');
   ok('页面：网页图标', /CCA-VENUE\/favicon-table\.ico$/.test(pub.fav || ''), pub.fav);
+  ok('页面：模板拿到版本号、年份、程序名', pub.vars.ver === g.APP_VERSION && /^\d{4}$/.test(pub.vars.year) && pub.vars.name === g.APP_NAME, pub.vars);
+  ok('页面：拒绝访问页有页脚和版本号', deny.html.includes('v' + g.APP_VERSION) && /循人中学/.test(deny.html));
   throws('权限：没登记的人不能新增借用', () => as(NOBODY, () => g.createRecord({ venues: ['A101'], useDate: '2026-12-20', event: 'x', unit: 'y', timeStart: '08:00', timeEnd: '09:00' })), /权限不足/);
   throws('权限：没登录也不能删', () => as('', () => g.batchDeleteRecords(['ID_x'])), /权限不足/);
   throws('权限：维护函数只有拥有者', () => as(ADMIN, () => g.clearConfigCache()), /拥有者/);

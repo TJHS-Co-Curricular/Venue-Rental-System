@@ -5,20 +5,10 @@
   <meta charset="UTF-8">
   <title>场地借用表 · 总表</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <?!= include_('Theme'); ?>
   <style>
     :root {
-      --accent: #2f6fed;
-      --accent-dark: #1f4fb8;
-      --ink: #1f2733;
-      --muted: #64748b;
-      --grid-line: #dde3ea;
-      --header-bg: #f4f6fa;
-      --panel-bg: #ffffff;
-      --page-bg: #f6f7fb;
-      --today-tint: #eaf2ff;
       --sticky-col1-w: 120px; /* 矩阵「场地」栏（编号 + 名称）的固定宽度，宽屏幕放宽（见下方 @media） */
-      --holiday-tint: #fff59d; /* 🏖️ 假期格子的黄色底 */
-      --holiday-head: #fde047; /* 🏖️ 假期表头的黄色（比格子深一点） */
     }
 
     * {
@@ -27,9 +17,9 @@
 
     body {
       padding: 12px 16px;
-      background-color: var(--page-bg);
+      background-color: var(--bg);
       font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
-      color: var(--ink);
+      color: var(--text);
     }
 
     .page-title {
@@ -40,7 +30,7 @@
       font-size: 22px;
       white-space: nowrap;
       font-weight: 700;
-      color: var(--ink);
+      color: var(--text);
     }
 
     .page-title .sub {
@@ -60,8 +50,8 @@
       display: flex;
       flex-wrap: wrap;
       gap: 8px 14px;
-      background: var(--panel-bg);
-      border: 1px solid var(--grid-line);
+      background: var(--surface);
+      border: 1px solid var(--line);
       border-radius: 12px;
       padding: 10px 14px;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
@@ -100,7 +90,7 @@
       align-items: center;
       gap: 6px;
       font-size: 12.5px;
-      color: var(--ink);
+      color: var(--text);
       white-space: nowrap;
     }
 
@@ -113,8 +103,8 @@
     }
 
     .month-picker-card {
-      background: var(--panel-bg);
-      border: 1px solid var(--grid-line);
+      background: var(--surface);
+      border: 1px solid var(--line);
       border-radius: 12px;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
       padding: 8px 12px;
@@ -135,10 +125,10 @@
       max-height: calc(100vh - var(--top-h, 150px) - 24px);
       min-height: 300px;
       overflow: auto;
-      border: 1px solid var(--grid-line);
+      border: 1px solid var(--line);
       border-radius: 12px;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-      background: var(--panel-bg);
+      background: var(--surface);
       /* 🔧 原本靠 .matrix-table { width: 50% } 让表格只占容器一半宽度，右边留白。
          现在右边留白要放公告栏，改成在这一层（wrapper）固定占比，
          .matrix-table 改回 100%（填满自己的 wrapper）。表格 70% / 公告栏 30%，
@@ -156,10 +146,10 @@
       max-height: calc(100vh - var(--top-h, 150px) - 24px);
       min-height: 300px;
       overflow-y: auto;
-      border: 1px solid var(--grid-line);
+      border: 1px solid var(--line);
       border-radius: 12px;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-      background: var(--panel-bg);
+      background: var(--surface);
       padding: 16px 20px;
     }
 
@@ -168,7 +158,7 @@
     }
 
     .announcement-panel::-webkit-scrollbar-thumb {
-      background: #c7ced9;
+      background: var(--line-strong);
       border-radius: 6px;
     }
 
@@ -179,13 +169,13 @@
       gap: 10px;
       margin-bottom: 12px;
       padding-bottom: 10px;
-      border-bottom: 2px solid var(--grid-line);
+      border-bottom: 2px solid var(--line);
     }
 
     .announcement-title {
       font-size: 18px;
       font-weight: 700;
-      color: var(--ink);
+      color: var(--text);
       white-space: nowrap;
     }
 
@@ -206,7 +196,7 @@
       position: sticky;
       top: -16px;
       z-index: 2;
-      background: var(--panel-bg);
+      background: var(--surface);
       margin: -16px -20px 12px;
       padding: 16px 20px 10px;
     }
@@ -218,7 +208,7 @@
       gap: 8px;
       font-size: 15px;
       font-weight: 700;
-      color: var(--accent-dark);
+      color: var(--accent-ink);
       margin: 2px 0 10px;
     }
 
@@ -244,9 +234,9 @@
       gap: 6px;
       font-size: 13.5px;
       font-weight: 700;
-      color: var(--ink);
+      color: var(--text);
       padding: 3px 0;
-      border-bottom: 1px dashed var(--grid-line);
+      border-bottom: 1px dashed var(--line);
       margin-bottom: 6px;
     }
 
@@ -260,33 +250,33 @@
 
     .pv-tag.today {
       background: var(--accent);
-      color: #fff;
+      color: var(--on-accent);
     }
 
     .pv-tag.holiday {
       background: var(--holiday-tint);
-      color: #854d0e;
-      border: 1px solid #eab308;
+      color: var(--holiday-ink);
+      border: 1px solid var(--holiday-line);
     }
 
     .pv-day.today .pv-date {
-      color: var(--accent-dark);
+      color: var(--accent-ink);
     }
 
     .pv-item {
       display: block;
-      border: 1px solid var(--grid-line);
-      border-left: 5px solid #cbd5e1;
+      border: 1px solid var(--line);
+      border-left: 5px solid var(--line-strong);
       border-radius: 8px;
       padding: 6px 10px;
       margin-bottom: 6px;
-      background: #fff;
+      background: var(--surface);
       cursor: pointer;
       transition: background 0.15s;
     }
 
     .pv-item:hover {
-      background: var(--header-bg);
+      background: var(--surface-2);
     }
 
     .pv-line1 {
@@ -298,12 +288,12 @@
 
     .pv-hall {
       font-weight: 700;
-      color: var(--accent-dark);
+      color: var(--accent-ink);
       white-space: nowrap;
     }
 
     .pv-time {
-      color: #c0392b;
+      color: var(--bad-ink);
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
@@ -312,7 +302,7 @@
     .pv-event {
       font-size: 14px;
       font-weight: 700;
-      color: var(--ink);
+      color: var(--text);
       line-height: 1.45;
       word-break: break-word;
     }
@@ -324,10 +314,10 @@
     }
 
     .pv-item.pv-status {
-      background: #fffbeb;
+      background: var(--warn-soft);
       font-size: 13px;
       font-weight: 600;
-      color: #92400e;
+      color: var(--warn-ink);
     }
 
     .pv-empty {
@@ -340,7 +330,7 @@
     .pv-note {
       font-size: 12px;
       color: var(--muted);
-      background: var(--header-bg);
+      background: var(--surface-2);
       border-radius: 6px;
       padding: 5px 8px;
       margin-bottom: 10px;
@@ -353,7 +343,7 @@
     }
 
     .excel-table-wrapper::-webkit-scrollbar-thumb {
-      background: #c7ced9;
+      background: var(--line-strong);
       border-radius: 6px;
     }
 
@@ -369,12 +359,12 @@
       table-layout: fixed;
       border-collapse: collapse;
       font-size: 14px;
-      background: var(--panel-bg);
+      background: var(--surface);
     }
 
     .matrix-table th,
     .matrix-table td {
-      border: 1px solid var(--grid-line);
+      border: 1px solid var(--line);
       text-align: center;
       vertical-align: middle;
       padding: 4px 2px;
@@ -384,13 +374,13 @@
     }
 
     .matrix-table th {
-      background-color: var(--header-bg);
-      color: var(--ink);
+      background-color: var(--surface-2);
+      color: var(--text);
       font-weight: 600;
       position: sticky;
       top: 0;
       z-index: 10;
-      border-bottom: 2px solid #c2cbd8;
+      border-bottom: 2px solid var(--line-strong);
       padding: 6px 3px;
       box-shadow: 0 1px 0 rgba(15, 23, 42, 0.03);
     }
@@ -402,11 +392,11 @@
     }
 
     .matrix-table tbody tr:hover td {
-      background-color: #f5f8ff;
+      background-color: var(--hover);
     }
 
     .matrix-table tbody tr:hover td.sticky-left-1 {
-      background-color: #eef3ff !important;
+      background-color: var(--sel-soft) !important;
     }
 
     /* 🔧 第一栏固定宽度（--sticky-col1-w），第二栏的 left 直接接在它后面。
@@ -416,7 +406,7 @@
     .sticky-left-1 {
       position: sticky;
       left: 0;
-      background-color: #fafbfd !important;
+      background-color: var(--weekend-bg) !important;
       z-index: 11;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -441,7 +431,7 @@
 
     /* 星期一前面一条粗线，一眼分出每一周 */
     .matrix-table .week-start {
-      border-left: 2px solid #94a3b8;
+      border-left: 2px solid var(--faint);
     }
 
     /* 格子里的单位编号（只有一个单位时）；几个不同单位时用 .check-badge 写笔数 */
@@ -461,7 +451,7 @@
     }
 
     .clickable-cell:hover {
-      background-color: #dbe7ff !important;
+      background-color: var(--sel-strong) !important;
     }
 
     /* ✅ 打勾格改成小圆徽章，比纯文字勾更醒目、也更容易点中 */
@@ -473,27 +463,27 @@
       height: 18px;
       border-radius: 50%;
       background: var(--accent);
-      color: #fff;
+      color: var(--on-accent);
       font-size: 11px;
       line-height: 1;
       font-weight: 700;
     }
 
     .weekend-header {
-      background-color: #ffe4e8 !important;
-      color: #c0284a;
+      background-color: var(--sun-head) !important;
+      color: var(--sun-ink);
       font-weight: 700;
     }
 
     .weekend-cell {
-      background-color: #fff5f6 !important;
+      background-color: var(--sun-bg) !important;
     }
 
     /* 🆕 今天所在的那一列加上高亮，一眼就能在长长的月份矩阵里找到今天 */
     .today-header {
       background-color: var(--accent) !important;
-      color: #fff !important;
-      box-shadow: inset 0 -2px 0 var(--accent-dark);
+      color: var(--on-accent) !important;
+      box-shadow: inset 0 -2px 0 var(--accent-ink);
     }
 
     .today-cell {
@@ -501,7 +491,7 @@
     }
 
     .today-cell.weekend-cell {
-      background-color: #eef2ff !important;
+      background-color: var(--sel-soft) !important;
     }
 
     /* 🏖️ 假期（来自《系统设定》表的【假期设定(月)/开始(日期)/结束(日期)】）：整列填黄色底。
@@ -510,7 +500,7 @@
        带 !important，所以会盖过这里的黄色，借用信息不会被假期底色吃掉 */
     .holiday-header {
       background-color: var(--holiday-head) !important;
-      color: #854d0e !important;
+      color: var(--holiday-ink) !important;
       font-weight: 700;
     }
 
@@ -521,8 +511,8 @@
     }
 
     .empty-col {
-      background: #f1f2f5;
-      color: #b6bcc7;
+      background: var(--disabled-bg);
+      color: var(--disabled-ink);
     }
 
     .loading-overlay {
@@ -600,6 +590,7 @@
           <span class="fw-bold text-nowrap" style="font-size:13px;">🕒 更新时间</span>
           <span class="text-nowrap" id="updateTimeText" style="font-size:13px; color: var(--muted);">--</span>
         </div>
+        <button type="button" class="theme-btn noprint ms-2" id="themeBtn">🌓 自动</button>
       </div>
 
       <!-- 图例条：行政单位 / 特殊状态 / 假期（当月），哪一组没有内容就藏起那一组；三组都没有就整条藏起 -->
@@ -656,7 +647,7 @@
             aria-label="Close"></button>
         </div>
         <div class="modal-body p-4" id="modalMainBody"></div>
-        <div class="modal-footer bg-light"
+        <div class="modal-footer bg-body-tertiary"
           style="border-bottom-left-radius: 14px; border-bottom-right-radius: 14px;">
           <button type="button" class="btn btn-secondary px-4 btn-sm rounded-pill"
             data-bs-dismiss="modal">安全关闭</button>
@@ -695,7 +686,7 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
+        .replace(/'/g, '&#39;');
     }
 
     document.addEventListener('DOMContentLoaded', function () {
@@ -911,7 +902,7 @@
         const events = sec.items.filter(g => g.kind === 'event')
           .sort((a, b) => firstTimeOf(a).localeCompare(firstTimeOf(b)) || a.hall.order - b.hall.order);
         statuses.forEach(g => {
-          const c = HEX_COLOR_RE.test(g.color) ? g.color : '#f59e0b';
+          const c = HEX_COLOR_RE.test(g.color) ? g.color : VR_COLORS.specialDefault;
           dayHtml += `<div class="pv-item pv-status" style="border-left-color:${c}" data-venue="${escapeHtml(g.hall.code)}" data-date="${clickDate}">🚧 ${escapeHtml(g.hall.label)} · ${escapeHtml(g.status)}</div>`;
         });
         events.forEach(g => {
@@ -1052,7 +1043,7 @@
       container.innerHTML = ranges.map(([a, b]) => {
         const label = a === b ? `${pad(a)}/${pad(monthNum)}` :
           `${pad(a)}/${pad(monthNum)}-${pad(b)}/${pad(monthNum)}`;
-        return `<span class="legend-chip"><span class="legend-swatch" style="background:var(--holiday-tint); border:1px solid #eab308;"></span>${label}</span>`;
+        return `<span class="legend-chip"><span class="legend-swatch" style="background:var(--holiday-tint); border:1px solid var(--holiday-line);"></span>${label}</span>`;
       }).join('');
       row.classList.remove('d-none');
       updateLegendBar();
@@ -1200,7 +1191,7 @@
     function readableTextOn(hex) {
       const n = parseInt(hex.slice(1), 16);
       const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-      return lum > 0.6 ? '#1e293b' : '#ffffff';
+      return lum > 0.6 ? VR_COLORS.inkOnLight : VR_COLORS.inkOnDark;
     }
 
     function renderMatrix() {
@@ -1311,12 +1302,12 @@
               if (units.indexOf(u) === -1) units.push(u);
             });
             if (units.length === 1) {
-              const ink = cellColors.length === 1 ? readableTextOn(cellColors[0]) : 'var(--ink)';
+              const ink = cellColors.length === 1 ? readableTextOn(cellColors[0]) : 'var(--text)';
               badgeHtml = `<span class="unit-code" style="color:${ink}">${escapeHtml(unitShortCode(units[0]))}</span>`;
             } else {
               badgeHtml = `<span class="check-badge">${units.length}</span>`;
             }
-            if (cellColors.length === 0) styleParts.push('background-color:#dbeafe !important');
+            if (cellColors.length === 0) styleParts.push('background-color:var(--unit-default) !important');
             if (!titleAttr) titleAttr = ` title="${escapeHtml(units.join('、'))}"`;
           }
 
@@ -1326,7 +1317,7 @@
             if (cellClasses.indexOf('clickable-cell') === -1) cellClasses.push('clickable-cell');
             cellClasses.push('has-special-status');
             const firstColor = statusMatches.map(s => s.color).find(c => HEX_COLOR_RE.test(c)) ||
-              '#f59e0b';
+              VR_COLORS.specialDefault;
             styleParts.push(`box-shadow: inset 0 0 0 3px ${firstColor}`);
             if (matches.length === 0) {
               // 没有借用记录时，用状态色打一层淡淡的底（要 !important，不然会被周末/今天/假期的底色盖掉）
@@ -1373,12 +1364,12 @@
       // 🚧 特殊状态标记放在最上面单独一块，跟下面的一般借用记录明确分开
       if (statusMatches.length > 0) {
         const chips = statusMatches.map(s => {
-          const c = HEX_COLOR_RE.test(s.color) ? s.color : '#f59e0b';
+          const c = HEX_COLOR_RE.test(s.color) ? s.color : VR_COLORS.specialDefault;
           return `<span class="legend-chip"><span class="legend-swatch" style="background:${c}"></span>${escapeHtml(s.status)}</span>`;
         }).join(' ');
         modalBody.insertAdjacentHTML('beforeend', `
     <div class="mb-3 pb-3 border-bottom">
-      <div class="fw-bold mb-2" style="color:#b45309;">🚧 特殊状态</div>
+      <div class="fw-bold mb-2" style="color:var(--warn);">🚧 特殊状态</div>
       <div class="legend-chips" style="display:inline-flex;">${chips}</div>
     </div>
     `);
@@ -1389,12 +1380,12 @@
     <div class="booking-item-block ${index > 0 ? 'mt-4 pt-3 border-top' : ''}">
       <div class="d-flex align-items-center mb-3">
       <span class="badge bg-info text-dark px-3 py-2 me-3 fw-bold" style="font-size: 14px;">${escapeHtml(venueCode)}</span>
-      <h5 class="m-0 fw-bold text-dark">${escapeHtml(m.活动) || '无活动'}</h5>
+      <h5 class="m-0 fw-bold text-body">${escapeHtml(m.活动) || '无活动'}</h5>
       </div>
       <table class="table table-borderless m-0" style="font-size: 15px;">
       <tr>
         <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">🏢 借用单位:</td>
-        <td class="text-dark fw-bold">${escapeHtml(m.单位) || '-'}</td>
+        <td class="text-body fw-bold">${escapeHtml(m.单位) || '-'}</td>
       </tr>
       <tr>
         <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">🕒 借用时间:</td>
@@ -1402,7 +1393,7 @@
       </tr>
       <tr>
         <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">✍️ 申请人员:</td>
-        <td class="text-dark">${escapeHtml(m.填写人) || '无'}</td>
+        <td class="text-body">${escapeHtml(m.填写人) || '无'}</td>
       </tr>
       <tr>
         <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">📝 填写日期:</td>
@@ -1417,6 +1408,7 @@
       bootstrap.Modal.getOrCreateInstance(document.getElementById('bookingDetailModal')).show();
     }
   </script>
+<footer class="sitefoot corner noprint">© <?= year ?> 循人中学 · <?= name ?> · v<?= ver ?></footer>
 </body>
 
 </html>

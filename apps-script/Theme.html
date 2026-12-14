@@ -1,0 +1,131 @@
+<style>
+  /* ===== 共用颜色、字体（每个网页的 <head> 在 Bootstrap 之后 include_('Theme')）=====
+     照全局规范 70-web-ui.md：颜色变量用固定名字，三段深色模式，组件里不写死颜色（测试会扫）。
+     本项目主色是蓝色（--accent）；下面「本项目」那一段是场地系统自己的颜色（假期黄、周日红…）。
+     单位、特殊状态的颜色是资料（来自《系统设定》），不在这里，深色模式也不变。 */
+  :root {
+    --bg: #f6f7fb; --surface: #ffffff; --surface-2: #f4f6fa; --surface-3: #e9ecef;
+    --line: #dde3ea; --line-2: #eef1f5; --line-strong: #c7ced9; --line-input: #ced4da;
+    --text: #1f2733; --text-2: #334155; --muted: #64748b; --faint: #94a3b8;
+    --accent: #2f6fed; --accent-soft: #eaf2ff; --accent-ink: #1f4fb8; --on-accent: #ffffff;
+    --good: #198754; --warn: #b45309; --bad: #dc3545;
+    --good-soft: #d1e7dd; --warn-soft: #fffbeb; --bad-soft: #fbe9e7;
+    --good-line: #a3cfbb; --good-ink: #0f5132; --warn-strong: #d97706; --warn-ink: #92400e; --bad-strong: #dc2626; --bad-ink: #c0392b;
+    --hover: #f5f8ff; --focus: #4a8fd1;
+    --radius: 10px; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.06);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 400ms;
+    --font: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", -apple-system, "Segoe UI", system-ui, sans-serif;
+    --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    /* 本项目 */
+    --select: #0d6efd; --select-deep: #052c65;          /* 管理端矩阵蓝框、选中的分页 */
+    --sel-soft: #eef3ff; --sel-strong: #dbe7ff;         /* 选中的行 / 列淡底 */
+    --weekend-bg: #fafbfd;                               /* 周末格子 */
+    --sun-bg: #fff5f6; --sun-head: #ffe4e8; --sun-ink: #c0284a;   /* 星期日 */
+    --holiday-tint: #fff59d; --holiday-head: #fde047; --holiday-ink: #854d0e; --holiday-line: #eab308;
+    --today-tint: #eaf2ff;
+    --unit-default: #dbeafe; --unit-default-hover: #bfdbfe; --unit-default-ink: #1e40af;  /* 单位没设颜色 */
+    --disabled-bg: #f1f2f5; --disabled-ink: #b6bcc7;
+    --now-line: #e6483c;
+    --special-tint: rgba(230, 126, 34, 0.14); --special-badge: rgba(214, 108, 20, 0.92);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1720; --surface: #16212c; --surface-2: #1b2733; --surface-3: #223140;
+      --line: #2b3a49; --line-2: #223140; --line-strong: #3a4b5c; --line-input: #3a4b5c;
+      --text: #e3e9ef; --text-2: #c2ccd6; --muted: #93a1ae; --faint: #6f7d8a;
+      --accent: #5b8ff2; --accent-soft: #1b3047; --accent-ink: #8ec1ef; --on-accent: #ffffff;
+      --good: #75b798; --warn: #f0b35a; --bad: #ea868f;
+      --good-soft: #173a27; --warn-soft: #3b3215; --bad-soft: #45201d;
+      --good-line: #2e6b4c; --good-ink: #a3cfbb; --warn-strong: #f0b35a; --warn-ink: #e8c063; --bad-strong: #f2948b; --bad-ink: #f2948b;
+      --hover: #1d2c3b; --focus: #8ec1ef; --shadow: 0 1px 2px rgba(0,0,0,.3);
+      --select: #6ea8fe; --select-deep: #9ec5fe; --sel-soft: #1d2c44; --sel-strong: #24406a;
+      --weekend-bg: #18232e; --sun-bg: #2e1c22; --sun-head: #4a2028; --sun-ink: #f29bb0;
+      --holiday-tint: #4d4714; --holiday-head: #6b5e0e; --holiday-ink: #fde68a; --holiday-line: #a68a1a;
+      --today-tint: #1b3047;
+      --unit-default: #1e3a5f; --unit-default-hover: #274b78; --unit-default-ink: #bfdbfe;
+      --disabled-bg: #1b2733; --disabled-ink: #4f5d6b;
+      --special-tint: rgba(230, 126, 34, 0.22);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1720; --surface: #16212c; --surface-2: #1b2733; --surface-3: #223140;
+    --line: #2b3a49; --line-2: #223140; --line-strong: #3a4b5c; --line-input: #3a4b5c;
+    --text: #e3e9ef; --text-2: #c2ccd6; --muted: #93a1ae; --faint: #6f7d8a;
+    --accent: #5b8ff2; --accent-soft: #1b3047; --accent-ink: #8ec1ef; --on-accent: #ffffff;
+    --good: #75b798; --warn: #f0b35a; --bad: #ea868f;
+    --good-soft: #173a27; --warn-soft: #3b3215; --bad-soft: #45201d;
+    --good-line: #2e6b4c; --good-ink: #a3cfbb; --warn-strong: #f0b35a; --warn-ink: #e8c063; --bad-strong: #f2948b; --bad-ink: #f2948b;
+    --hover: #1d2c3b; --focus: #8ec1ef; --shadow: 0 1px 2px rgba(0,0,0,.3);
+    --select: #6ea8fe; --select-deep: #9ec5fe; --sel-soft: #1d2c44; --sel-strong: #24406a;
+    --weekend-bg: #18232e; --sun-bg: #2e1c22; --sun-head: #4a2028; --sun-ink: #f29bb0;
+    --holiday-tint: #4d4714; --holiday-head: #6b5e0e; --holiday-ink: #fde68a; --holiday-line: #a68a1a;
+    --today-tint: #1b3047;
+    --unit-default: #1e3a5f; --unit-default-hover: #274b78; --unit-default-ink: #bfdbfe;
+    --disabled-bg: #1b2733; --disabled-ink: #4f5d6b;
+    --special-tint: rgba(230, 126, 34, 0.22);
+    color-scheme: dark;
+  }
+  /* 打印一律亮色 */
+  @media print {
+    :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+      --bg: #ffffff; --surface: #ffffff; --surface-2: #f4f6fa; --line: #cfd6de; --text: #1f2733; --text-2: #334155; --muted: #64748b;
+      color-scheme: light;
+    }
+    .noprint { display: none !important; }
+  }
+  /* Bootstrap 也跟着本项目的颜色走 */
+  :root, [data-bs-theme] {
+    --bs-body-bg: var(--bg); --bs-body-color: var(--text); --bs-border-color: var(--line);
+    --bs-secondary-color: var(--muted); --bs-tertiary-bg: var(--surface-2);
+  }
+  body { font-family: var(--font); }
+  .modal-content, .card, .dropdown-menu, .popover, .toast { background-color: var(--surface); color: var(--text); }
+  .form-control, .form-select { background-color: var(--surface); color: var(--text); border-color: var(--line-input); }
+  .form-control:disabled, .form-control[readonly] { background-color: var(--surface-3); }
+  /* 右上角「自动 / 亮 / 暗」 */
+  .theme-btn { font: inherit; font-size: 13px; line-height: 1.2; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--text); cursor: pointer; white-space: nowrap; transition: border-color var(--dur-fast); }
+  .theme-btn:hover { border-color: var(--accent); }
+  /* 页脚：© 年份 循人中学 · 程序名 · v版本号 */
+  .sitefoot { color: var(--faint); font-size: 12px; padding: 10px 16px 14px; text-align: center; }
+  .sitefoot.corner { position: fixed; right: 10px; bottom: 4px; padding: 0; font-size: 11px; opacity: .75; pointer-events: none; z-index: 5; }
+  .sitefoot.corner-left { left: 10px; right: auto; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+</style>
+<script>
+/* 资料颜色的默认值（不是界面颜色）：单位 / 特殊状态没上色时用，深色模式也一样。
+   放在这里是为了让所有颜色都在同一个文件（测试会扫其它网页有没有写死颜色） */
+var VR_COLORS = {
+  specialDefault: '#f59e0b',   // 特殊状态没上色
+  tvSpecialDefault: '#d66c14', // 电视看板特殊状态没上色
+  pickDefault: '#93c5fd',      // 系统设定页：新的一行默认颜色
+  inkOnLight: '#1e293b',       // 亮的资料颜色上用深色字
+  inkOnDark: '#ffffff'         // 暗的资料颜色上用白字
+};
+/* 主题切换（70-web-ui.md）：id="themeBtn" 的按钮 自动 → 亮 → 暗；存 localStorage（读写包 try/catch）。
+   同时设 Bootstrap 的 data-bs-theme，让按钮、对话框跟着变 */
+(function () {
+  var KEY = 'venue-theme', NAMES = { '': '🌓 自动', light: '☀ 亮', dark: '🌙 暗' }, NEXT = { '': 'light', light: 'dark', dark: '' };
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function get() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function label() { var b = document.getElementById('themeBtn'), v = get(); if (b) { b.textContent = NAMES[v] || NAMES['']; b.title = '外观（按一下切换 自动 / 亮 / 暗）'; } }
+  function apply(v) {
+    var root = document.documentElement;
+    if (v) root.setAttribute('data-theme', v); else root.removeAttribute('data-theme');
+    root.setAttribute('data-bs-theme', v || (mq && mq.matches ? 'dark' : 'light'));
+    label();
+  }
+  apply(get());
+  if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (!get()) apply(''); });
+  document.addEventListener('DOMContentLoaded', label);
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('#themeBtn');
+    if (!b) return;
+    var v = NEXT[get()] || '';
+    try { localStorage.setItem(KEY, v); } catch (err) {}
+    apply(v);
+  });
+})();
+</script>

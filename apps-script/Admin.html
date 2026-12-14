@@ -5,10 +5,11 @@
   <meta charset="UTF-8">
   <title>场地借用表 · 管理员</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <?!= include_('Theme'); ?>
   <style>
     body {
       padding-top: 20px;
-      background-color: #f8f9fa;
+      background-color: var(--surface-2);
     }
 
     .loading-overlay {
@@ -37,18 +38,18 @@
     .venue-scroll-zone {
       max-height: 220px;
       overflow-y: auto;
-      border: 1px solid #ced4da;
+      border: 1px solid var(--line-input);
       border-radius: 6px;
       padding: 10px;
-      background-color: #ffffff;
+      background-color: var(--surface);
     }
 
     .venue-tile {
-      border: 1px solid #dee2e6;
+      border: 1px solid var(--line);
       border-radius: 6px;
       padding: 6px 4px;
       text-align: center;
-      background-color: #f8f9fa;
+      background-color: var(--surface-2);
       cursor: pointer;
       user-select: none;
       transition: all 0.15s ease-in-out;
@@ -58,14 +59,14 @@
     }
 
     .venue-tile:hover {
-      background-color: #e9ecef;
-      border-color: #ced4da;
+      background-color: var(--surface-3);
+      border-color: var(--line-input);
     }
 
     .venue-tile.active-selected {
-      background-color: #d1e7dd !important;
-      border-color: #a3cfbb !important;
-      color: #0f5132 !important;
+      background-color: var(--good-soft) !important;
+      border-color: var(--good-line) !important;
+      color: var(--good-ink) !important;
     }
 
     .venue-checkbox {
@@ -85,17 +86,17 @@
     }
 
     .status-chip {
-      border: 1px solid #dee2e6;
+      border: 1px solid var(--line);
       border-radius: 20px;
       padding: 3px 10px 3px 6px;
       cursor: pointer;
       user-select: none;
       font-size: 12.5px;
-      background-color: #f8f9fa;
+      background-color: var(--surface-2);
     }
 
     .status-chip.status-checked {
-      outline: 2px solid #b45309;
+      outline: 2px solid var(--warn);
       outline-offset: 1px;
       font-weight: bold;
     }
@@ -113,8 +114,8 @@
     }
 
     .app-toast {
-      background: #198754;
-      color: #fff;
+      background: var(--good);
+      color: var(--on-accent);
       padding: 10px 14px;
       border-radius: 8px;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
@@ -131,11 +132,11 @@
     }
 
     .app-toast.toast-info {
-      background: #0d6efd;
+      background: var(--select);
     }
 
     .app-toast.toast-warn {
-      background: #b45309;
+      background: var(--warn);
     }
 
     .status-swatch {
@@ -149,7 +150,7 @@
     }
 
     /* 🗓️ 管理端矩阵（am- 开头）：版面跟矩阵总表一样，每行一个场地、每列一天。
-       假期颜色跟三个公众页面一致：格子 #fff59d、表头 #fde047、文字 #854d0e */
+       假期颜色跟三个公众页面一致：Theme.html 的 --holiday-tint / --holiday-head / --holiday-ink */
     /* 编号 / 名称两栏的宽度：一般屏幕窄一点；宽屏幕放宽，长编号（如 F001(...)）不会被截掉 */
     #matrixCard {
       --am-c1: 120px;
@@ -165,9 +166,9 @@
       /* 矩阵高度跟着屏幕：大屏幕多显示几行场地（最少 300px） */
       max-height: max(300px, calc(100vh - 200px));
       overflow: auto;
-      border: 1px solid #dee2e6;
+      border: 1px solid var(--line);
       border-radius: 6px;
-      background: #fff;
+      background: var(--surface);
       user-select: none;
     }
 
@@ -184,8 +185,8 @@
 
     .am-table th,
     .am-table td {
-      border-right: 1px solid #e5e7eb;
-      border-bottom: 1px solid #e5e7eb;
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
       text-align: center;
       vertical-align: middle;
       padding: 0;
@@ -197,30 +198,30 @@
       position: sticky;
       top: 0;
       z-index: 3;
-      background: #f1f5f9;
+      background: var(--surface-2);
       font-weight: 600;
       font-size: 11px;
       line-height: 1.15;
       padding: 3px 0;
-      border-bottom: 2px solid #cbd5e1;
+      border-bottom: 2px solid var(--line-strong);
     }
 
     /* 鼠标所在格子的那一天：表头加粗加底线，长表格也对得准日期 */
     .am-table thead th.am-col-hover {
-      box-shadow: inset 0 -3px 0 #0d6efd;
-      color: #0d6efd;
+      box-shadow: inset 0 -3px 0 var(--select);
+      color: var(--select);
     }
 
     .am-table thead th.am-col-hover.am-today-h {
-      color: #fff;
-      box-shadow: inset 0 -3px 0 #052c65;
+      color: var(--on-accent);
+      box-shadow: inset 0 -3px 0 var(--select-deep);
     }
 
     .am-sticky-1 {
       position: sticky;
       left: 0;
       z-index: 2;
-      background: #fafbfd;
+      background: var(--weekend-bg);
       box-sizing: border-box;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -236,16 +237,16 @@
     .am-vname {
       margin-left: 5px;
       font-size: 11px;
-      color: #64748b;
+      color: var(--muted);
     }
 
     .am-table thead th.am-sticky-1 {
       z-index: 4;
-      background: #f1f5f9;
+      background: var(--surface-2);
     }
 
     .am-table tbody tr:hover td.am-sticky-1 {
-      background: #eef3ff;
+      background: var(--sel-soft);
     }
 
     .am-cell {
@@ -254,35 +255,35 @@
     }
 
     .am-cell:hover {
-      outline: 2px solid #0d6efd;
+      outline: 2px solid var(--select);
       outline-offset: -2px;
     }
 
     .am-weekend {
-      background: #fff5f6;
+      background: var(--sun-bg);
     }
 
     .am-today {
-      background: #eef4ff;
+      background: var(--sel-soft);
     }
 
     .am-holiday {
-      background: #fff59d;
+      background: var(--holiday-tint);
     }
 
     .am-table thead th.am-weekend-h {
-      background: #ffe4e8;
-      color: #c0284a;
+      background: var(--sun-head);
+      color: var(--sun-ink);
     }
 
     .am-table thead th.am-holiday-h {
-      background: #fde047;
-      color: #854d0e;
+      background: var(--holiday-head);
+      color: var(--holiday-ink);
     }
 
     .am-table thead th.am-today-h {
-      background: #0d6efd;
-      color: #fff;
+      background: var(--select);
+      color: var(--on-accent);
     }
 
     .am-badge {
@@ -292,8 +293,8 @@
       width: 18px;
       height: 18px;
       border-radius: 50%;
-      background: #0d6efd;
-      color: #fff;
+      background: var(--select);
+      color: var(--on-accent);
       font-size: 10px;
       font-weight: 700;
       line-height: 1;
@@ -314,25 +315,25 @@
 
     /* 每个星期一前面一条粗线 */
     .am-table .am-week-start {
-      border-left: 2px solid #94a3b8;
+      border-left: 2px solid var(--faint);
     }
 
     /* 楼栋分段标题 */
     .am-group-row td {
       height: 22px;
-      background: #e2e8f0 !important;
-      border-bottom: 1px solid #cbd5e1;
+      background: var(--surface-3) !important;
+      border-bottom: 1px solid var(--line-strong);
     }
 
     .am-group-label {
       font-weight: 700;
-      color: #334155;
+      color: var(--text-2);
       font-size: 12px;
     }
 
     .am-group-count {
       font-weight: 400;
-      color: #64748b;
+      color: var(--muted);
       font-size: 11px;
     }
 
@@ -342,7 +343,7 @@
     }
 
     .am-table td.am-hit {
-      outline: 2px solid #dc2626;
+      outline: 2px solid var(--bad-strong);
       outline-offset: -2px;
     }
 
@@ -353,8 +354,8 @@
       gap: 4px;
       padding: 1px 4px 1px 8px;
       border-radius: 999px;
-      background: #dbeafe;
-      color: #1e40af;
+      background: var(--unit-default);
+      color: var(--unit-default-ink);
       font-size: 12px;
       font-weight: 600;
     }
@@ -362,7 +363,7 @@
     .venue-chip button {
       border: 0;
       background: transparent;
-      color: #1e40af;
+      color: var(--unit-default-ink);
       font-size: 12px;
       line-height: 1;
       padding: 2px 4px;
@@ -370,7 +371,7 @@
     }
 
     .venue-chip button:hover {
-      background: #bfdbfe;
+      background: var(--unit-default-hover);
     }
 
     #specialStatusDetails > summary {
@@ -405,17 +406,17 @@
 
     .am-selected::after {
       background: rgba(13, 110, 253, 0.2);
-      border: 2px solid #0d6efd;
+      border: 2px solid var(--select);
     }
 
     .am-selected.am-booked::after {
       background: rgba(245, 158, 11, 0.25);
-      border-color: #d97706;
+      border-color: var(--warn-strong);
     }
 
     .am-drag::after {
       background: rgba(25, 135, 84, 0.28);
-      border: 2px solid #198754;
+      border: 2px solid var(--good);
     }
 
     .am-legend {
@@ -424,19 +425,19 @@
       height: 12px;
       vertical-align: -1px;
       margin: 0 2px 0 6px;
-      border: 2px solid #0d6efd;
+      border: 2px solid var(--select);
       background: rgba(13, 110, 253, 0.2);
     }
 
     .am-legend-warn {
-      border-color: #d97706;
+      border-color: var(--warn-strong);
       background: rgba(245, 158, 11, 0.25);
     }
 
     /* 左边表单：宽屏幕时跟着页面固定在画面里，内容太长就在卡片里面卷动；
        「提交记录」放在卡片底部，不用卷到最下面才按得到 */
     #formCard .card-footer {
-      background: #fff;
+      background: var(--surface);
     }
 
     /* 矮屏幕（例如 1366×768 笔电）：标题列和左边表单排紧一点，少卷动 */
@@ -545,7 +546,7 @@
     }
 
     .am-rec-block + .am-rec-block {
-      border-top: 1px solid #dee2e6;
+      border-top: 1px solid var(--line);
       margin-top: 12px;
       padding-top: 12px;
     }
@@ -571,8 +572,9 @@
           <button class="btn btn-outline-secondary" onclick="openLinkInNewTab('tableLinkUrl')"
             title="点击在新窗口打开">点击</button>
         </div>
-        <a class="btn btn-outline-dark fw-bold d-none" id="settingsLink" target="_blank" rel="noopener"
+        <a class="btn btn-outline-secondary fw-bold d-none" id="settingsLink" target="_blank" rel="noopener"
           title="场地、单位、管理员、假期、特殊状态种类">⚙️ 系统设定</a>
+        <button type="button" class="theme-btn noprint" id="themeBtn">🌓 自动</button>
       </div>
     </div>
 
@@ -589,7 +591,7 @@
         <div id="leftSticky">
         <div class="card shadow-sm" id="formCard">
           <div class="card-header bg-primary text-white fw-bold" id="formTitle">新建借用申请</div>
-          <div class="px-3 pt-2 bg-white">
+          <div class="px-3 pt-2 bg-body">
             <div class="btn-group btn-group-sm w-100" role="group" aria-label="登记类型">
               <button type="button" class="btn btn-outline-primary fw-bold active" id="modeBookingBtn"
                 onclick="setFormMode('booking')">📝 借用</button>
@@ -633,7 +635,7 @@
 
               <!-- 🚧 特殊状态：跟借用记录分开储存，只要场地 + 日期 + 状态，不用活动/单位/时间 -->
               <div id="statusFields" class="d-none">
-                <label class="form-label small fw-bold mb-1" style="color:#b45309;">要标记的状态</label>
+                <label class="form-label small fw-bold mb-1" style="color:var(--warn);">要标记的状态</label>
                 <div class="d-flex flex-wrap gap-2 mb-1" id="specialStatusChips">
                   <div class="text-muted small">正在载入...</div>
                 </div>
@@ -660,7 +662,7 @@
                     </div>
                   </div>
                   <div class="input-group input-group-sm mb-2">
-                    <span class="input-group-text bg-white text-muted">🔍</span>
+                    <span class="input-group-text bg-body text-muted">🔍</span>
                     <input type="text" id="venueSearchInput" class="form-control" placeholder="关键字 (如: B1)"
                       oninput="handleVenueFilterChange()">
                     <button class="btn btn-outline-secondary" type="button" onclick="clearVenueSearch()">清空</button>
@@ -914,7 +916,7 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
+        .replace(/'/g, '&#39;');
     }
 
     // 📅 本地时区的今天 "yyyy-MM-dd"。不能用 input.valueAsDate = new Date()——那是按 UTC 算日期，
@@ -1193,7 +1195,7 @@
         tr.innerHTML = `
         <td class="chk-cell"><input type="checkbox" class="form-check-input special-status-row-checkbox" value="${escapeHtml(item.id)}"></td>
         <td>${escapeHtml(item.date)}<br><span class="text-muted">${escapeHtml(item.venueCode)}${item.venueName ? ' ' + escapeHtml(item.venueName) : ''}</span></td>
-        <td title="设置人：${escapeHtml(item.filler)}"><span class="fw-bold" style="color:#b45309;">${escapeHtml(item.status)}</span></td>
+        <td title="设置人：${escapeHtml(item.filler)}"><span class="fw-bold" style="color:var(--warn);">${escapeHtml(item.status)}</span></td>
         <td class="text-end"><button type="button" class="btn btn-outline-danger btn-xs" title="取消这个状态">✕</button></td>`;
         tr.querySelector('.special-status-row-checkbox').addEventListener('click', handleSpecialStatusRowCheckboxClick);
         tr.querySelector('button').addEventListener('click', () => deleteSpecialStatus(item.id));
@@ -2192,7 +2194,7 @@
 
     function statusColorOf(name) {
       const t = specialStatusTypes.find(x => x.name === name);
-      return t && HEX_COLOR_RE.test(t.color) ? t.color : '#f59e0b';
+      return t && HEX_COLOR_RE.test(t.color) ? t.color : VR_COLORS.specialDefault;
     }
 
     function recordTimeText(r) {
@@ -2212,7 +2214,7 @@
     function readableTextOn(hex) {
       const n = parseInt(hex.slice(1), 16);
       const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-      return lum > 0.6 ? '#1e293b' : '#ffffff';
+      return lum > 0.6 ? VR_COLORS.inkOnLight : VR_COLORS.inkOnDark;
     }
 
     function renderAdminMatrix() {
@@ -2323,11 +2325,11 @@
                 `${c} ${(i / n * 100).toFixed(2)}%, ${c} ${((i + 1) / n * 100).toFixed(2)}%`).join(', ');
               style.push(`background-image:linear-gradient(135deg, ${stops}) !important`);
             } else {
-              style.push('background-color:#dbeafe !important'); // 单位没设颜色：淡蓝底
+              style.push('background-color:var(--unit-default) !important'); // 单位没设颜色：淡蓝底
             }
             if (units.length === 1) {
               // 只有一个单位：直接写单位编号（同单位借好几段也一样）
-              const ink = colors.length === 1 ? readableTextOn(colors[0]) : '#1e40af';
+              const ink = colors.length === 1 ? readableTextOn(colors[0]) : 'var(--unit-default-ink)';
               inner = `<span class="am-unit" style="color:${ink}">${escapeHtml(unitShortCode(units[0]))}</span>`;
             } else {
               // 好几个单位：显示有几笔，点开看明细
@@ -2572,7 +2574,7 @@
       if (stats.length > 0) {
         const box = document.createElement('div');
         box.className = 'mb-3 pb-3 border-bottom';
-        box.innerHTML = '<div class="fw-bold mb-2" style="color:#b45309;">🚧 特殊状态</div>';
+        box.innerHTML = '<div class="fw-bold mb-2" style="color:var(--warn);">🚧 特殊状态</div>';
         stats.forEach(s => {
           const row = document.createElement('div');
           row.className = 'd-flex align-items-center justify-content-between gap-2 mb-1';
@@ -2685,6 +2687,7 @@
       form.addEventListener('click', () => requestAnimationFrame(updateMatrixSelectionHighlight));
     })();
   </script>
+<footer class="sitefoot noprint">© <?= year ?> 循人中学 · <?= name ?> · v<?= ver ?></footer>
 </body>
 
 </html>

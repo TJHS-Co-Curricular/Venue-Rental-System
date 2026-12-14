@@ -33,7 +33,7 @@ function doGet(e) {
 
   const publicPage = PUBLIC_PAGES[page];
   if (publicPage) {
-    return withFavicon_(HtmlService.createTemplateFromFile(publicPage.file).evaluate(), publicPage.favicon)
+    return withFavicon_(renderPage_(publicPage.file), publicPage.favicon)
       .setTitle(publicPage.title)
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
@@ -44,13 +44,16 @@ function doGet(e) {
   const userEmail = Session.getActiveUser().getEmail();
   if (!checkAdminWhitelist_(userEmail)) {
     return withFavicon_(HtmlService.createHtmlOutput(
-      "<div style='text-align:center; padding-top:60px; font-family:\"Segoe UI\",Arial,sans-serif; color:#333;'>" +
-        "<h2 style='color:#c00000; font-weight:bold;'>🔒 访问被拒绝 (Unauthorized Access)</h2>" +
-        "<p style='margin-top:20px; font-size:15px;'>您的谷歌账户：<b style='color:#0056b3;'>" +
+      '<!DOCTYPE html><html><head><meta charset="utf-8">' + include_("Theme") +
+        "<style>.deny{max-width:640px;margin:60px auto;padding:0 16px;text-align:center;color:var(--text)}" +
+        ".deny h2{color:var(--bad);font-weight:700}.deny b{color:var(--accent-ink)}.deny .hint{color:var(--muted);font-size:13px;margin-top:30px}</style>" +
+        '</head><body style="background:var(--bg)"><div class="deny">' +
+        "<h2>🔒 访问被拒绝</h2>" +
+        "<p style='margin-top:20px;font-size:15px;'>您的谷歌账户：<b>" +
         escapeHtmlServer_(userEmail || "无法获取/未登录") +
-        "</b> 不在合法的管理员白名单中。</p>" +
-        "<p style='color:#666; font-size:13px; margin-top:30px;'>※ 若您拥有管理权限，请联系系统创建者在《系统设定》工作表的【管理员邮箱】列中追加您的账号。</p>" +
-        "</div>",
+        "</b> 不在管理员白名单中。</p>" +
+        "<p class='hint'>※ 若您拥有管理权限，请联系系统拥有者在「⚙️ 系统设定」的管理员名单里加上您的账号。</p>" +
+        "</div>" + pageFooter_() + "</body></html>",
     ))
       .setTitle("拒绝访问")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
@@ -58,14 +61,33 @@ function doGet(e) {
 
   // ⚙️ 系统设定页面（场地、单位、管理员、假期、特殊状态种类），一样要先过上面的白名单
   if (page === "settings") {
-    return withFavicon_(HtmlService.createTemplateFromFile("Settings").evaluate())
+    return withFavicon_(renderPage_("Settings"))
       .setTitle("系统设定 · 场地借用系统")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
 
-  return withFavicon_(HtmlService.createTemplateFromFile("Admin").evaluate())
+  return withFavicon_(renderPage_("Admin"))
     .setTitle("场地借用管理系统")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// 页面模板：每页都有页脚「© 年份 循人中学 · 程序名 · v版本号」，版本号读 Config.gs
+function renderPage_(file) {
+  const t = HtmlService.createTemplateFromFile(file);
+  t.ver = APP_VERSION;
+  t.year = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy"); // 打开网页时的年份，每年自动更新
+  t.name = APP_NAME;
+  return t.evaluate();
+}
+
+/** 模板里用：<?!= include_('Theme'); ?>（共用颜色、深色模式、主题切换） */
+function include_(file) {
+  return HtmlService.createHtmlOutputFromFile(file).getContent();
+}
+
+function pageFooter_() {
+  const year = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy");
+  return '<footer class="sitefoot">© ' + year + " 循人中学 · " + APP_NAME + " · v" + APP_VERSION + "</footer>";
 }
 
 function escapeHtmlServer_(str) {

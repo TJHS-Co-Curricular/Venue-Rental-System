@@ -5,26 +5,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>场地借用电视看板</title>
+  <?!= include_('Theme'); ?>
   <style>
-    :root {
-      --accent: #2f6fed;
-      --holiday-tint: #fff59d; /* 🏖️ 假期底色（三个公众页面同一个颜色） */
-      --holiday-head: #fde047;
-      --holiday-ink: #854d0e;
-      --accent-dark: #1f4fb8;
-      --ink: #1f2733;
-      --muted: #64748b;
-      --grid-line: #dde3ea;
-      --grid-line-soft: #eef1f5;
-      --header-bg: #f4f6fa;
-      --panel-bg: #ffffff;
-      --page-bg: #eef1f6;
-      --today-tint: #eaf2ff;
-      --special-tint: rgba(230, 126, 34, 0.14);
-      --special-badge: rgba(214, 108, 20, 0.92);
-      --now-line: #e6483c;
-    }
-
     * {
       box-sizing: border-box;
     }
@@ -34,9 +16,9 @@
       margin: 0;
       padding: 0;
       height: 100%;
-      background: var(--page-bg);
+      background: var(--bg);
       font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", Arial, sans-serif;
-      color: var(--ink);
+      color: var(--text);
       /* 📺 电视看板整页不需要滚动，超出的内容让各自卡片内部自己滚 */
       overflow: hidden;
     }
@@ -80,7 +62,7 @@
       font-size: clamp(18px, 2vw, 26px);
       font-weight: 700;
       font-variant-numeric: tabular-nums;
-      color: var(--accent-dark);
+      color: var(--accent-ink);
       line-height: 1.1;
     }
 
@@ -102,8 +84,8 @@
     .venue-card {
       flex: 1 1 0;
       min-width: 380px;
-      background: var(--panel-bg);
-      border: 1px solid var(--grid-line);
+      background: var(--surface);
+      border: 1px solid var(--line);
       border-radius: 14px;
       box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
       display: flex;
@@ -116,8 +98,8 @@
       padding: 9px 14px;
       font-size: clamp(15px, 1.4vw, 19px);
       font-weight: 700;
-      color: #fff;
-      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      color: var(--on-accent);
+      background: linear-gradient(135deg, var(--accent), var(--accent-ink));
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -138,9 +120,9 @@
       position: sticky;
       top: 0;
       z-index: 3;
-      background: var(--header-bg);
-      border-bottom: 1px solid var(--grid-line);
-      border-left: 1px solid var(--grid-line);
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--line);
+      border-left: 1px solid var(--line);
       text-align: center;
       padding: 5px 2px;
       font-size: clamp(10px, 0.9vw, 12px);
@@ -163,7 +145,7 @@
 
     .day-head.is-today {
       background: var(--today-tint);
-      color: var(--accent-dark);
+      color: var(--accent-ink);
     }
 
     .day-head .wd {
@@ -178,7 +160,7 @@
     }
 
     .day-head.is-today .dt {
-      color: var(--accent-dark);
+      color: var(--accent-ink);
     }
 
     .time-gutter-cell {
@@ -197,10 +179,10 @@
 
     .day-col {
       position: relative;
-      border-left: 1px solid var(--grid-line);
+      border-left: 1px solid var(--line);
       background-image:
-        repeating-linear-gradient(to bottom, var(--grid-line) 0, var(--grid-line) 1px, transparent 1px, transparent var(--hour-h)),
-        repeating-linear-gradient(to bottom, var(--grid-line-soft) 0, var(--grid-line-soft) 1px, transparent 1px, transparent var(--half-h));
+        repeating-linear-gradient(to bottom, var(--line) 0, var(--line) 1px, transparent 1px, transparent var(--hour-h)),
+        repeating-linear-gradient(to bottom, var(--line-2) 0, var(--line-2) 1px, transparent 1px, transparent var(--half-h));
     }
 
     .day-col.is-today {
@@ -236,7 +218,7 @@
       padding: 1px 3px;
       border-radius: 4px;
       background: var(--special-badge);
-      color: #fff;
+      color: var(--on-accent);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -248,7 +230,7 @@
       right: 2px;
       border-radius: 5px;
       background: var(--accent);
-      color: #fff;
+      color: var(--on-accent);
       font-size: 10.5px;
       line-height: 1.25;
       padding: 2px 4px;
@@ -321,12 +303,12 @@
     }
 
     .overlay.error {
-      color: #c0392b;
+      color: var(--bad-ink);
     }
 
     .overlay .detail {
       font-size: 13px;
-      color: #8a8a8a;
+      color: var(--faint);
     }
 
     .hidden {
@@ -353,7 +335,7 @@
     .legend-label {
       font-size: clamp(12px, 1.1vw, 15px);
       font-weight: 700;
-      color: var(--ink);
+      color: var(--text);
       white-space: nowrap;
     }
 
@@ -368,7 +350,7 @@
       align-items: center;
       gap: 5px;
       font-size: clamp(10px, 0.95vw, 12.5px);
-      color: var(--ink);
+      color: var(--text);
       white-space: nowrap;
     }
 
@@ -389,7 +371,7 @@
 
     .venue-grid-scroll::-webkit-scrollbar-thumb,
     .venues-row::-webkit-scrollbar-thumb {
-      background: #c7ced9;
+      background: var(--line-strong);
       border-radius: 5px;
     }
   </style>
@@ -483,11 +465,11 @@
       // 《系统设定》表里管理员手动上的底色深浅不一，简单算个亮度决定用白字还是深色字，
       // 避免例如亮黄色底配白字看不清楚
       const c = String(hex || '').replace('#', '');
-      if (c.length !== 6) return '#ffffff';
+      if (c.length !== 6) return VR_COLORS.inkOnDark;
       const r = parseInt(c.substr(0, 2), 16), g = parseInt(c.substr(2, 2), 16), b = parseInt(c.substr(4, 2), 16);
       const luma = 0.299 * r + 0.587 * g + 0.114 * b;
       // 门槛跟日历视图一样（亮度 > 0.6），同一个单位颜色在两个页面上的字色才会一致
-      return luma > 0.6 * 255 ? '#1f2733' : '#ffffff';
+      return luma > 0.6 * 255 ? VR_COLORS.inkOnLight : VR_COLORS.inkOnDark;
     }
 
     function renderClock() {
@@ -602,7 +584,7 @@
           dayCol.classList.add('has-special');
           // 🎨 用《特殊状态》表设定的颜色（跟上方图例一致）；没上色才用预设橘色
           const statusColor = (specialToday.map(function (s) { return s.color; })
-            .find(function (c) { return HEX_COLOR_RE.test(c || ''); })) || '#d66c14';
+            .find(function (c) { return HEX_COLOR_RE.test(c || ''); })) || VR_COLORS.tvSpecialDefault;
           dayCol.style.setProperty('--special-tint', statusColor + '24');
           const badge = document.createElement('div');
           badge.className = 'special-badge';
@@ -775,6 +757,7 @@
     }
     setTimeout(safeReload, RELOAD_MS);
   </script>
+<footer class="sitefoot corner corner-left noprint">© <?= year ?> 循人中学 · <?= name ?> · v<?= ver ?></footer>
 </body>
 
 </html>

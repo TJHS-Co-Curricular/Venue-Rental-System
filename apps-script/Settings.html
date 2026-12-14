@@ -5,10 +5,11 @@
   <meta charset="UTF-8">
   <title>系统设定 · 场地借用系统</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <?!= include_('Theme'); ?>
   <style>
     body {
       padding: 20px 0 60px;
-      background-color: #f8f9fa;
+      background-color: var(--surface-2);
     }
 
     .page-wrap {
@@ -25,7 +26,7 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #f59e0b;
+      background: var(--warn-strong);
       margin-left: 6px;
       vertical-align: middle;
     }
@@ -35,7 +36,7 @@
     }
 
     .st-table th {
-      background: #f1f5f9;
+      background: var(--surface-2);
       font-size: 13px;
       white-space: nowrap;
     }
@@ -48,7 +49,7 @@
     .st-table .col-no {
       width: 48px;
       text-align: right;
-      color: #94a3b8;
+      color: var(--faint);
       font-size: 12px;
     }
 
@@ -73,7 +74,7 @@
     }
 
     .st-table tr.st-invalid .form-control {
-      border-color: #dc3545;
+      border-color: var(--bad);
     }
 
     .color-box {
@@ -100,8 +101,8 @@
     .st-toolbar {
       position: sticky;
       bottom: 0;
-      background: #fff;
-      border-top: 1px solid #e2e8f0;
+      background: var(--surface);
+      border-top: 1px solid var(--surface-3);
       padding: 10px 16px;
       display: flex;
       flex-wrap: wrap;
@@ -112,7 +113,7 @@
 
     .st-note {
       font-size: 13px;
-      color: #475569;
+      color: var(--text-2);
     }
 
     .st-search {
@@ -136,7 +137,7 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      background: #fff;
+      background: var(--surface);
       padding: 18px 26px;
       border-radius: 10px;
       font-weight: 600;
@@ -153,8 +154,8 @@
     }
 
     .app-toast {
-      background: #198754;
-      color: #fff;
+      background: var(--good);
+      color: var(--on-accent);
       padding: 10px 16px;
       border-radius: 8px;
       box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
@@ -170,7 +171,7 @@
     }
 
     .app-toast.toast-error {
-      background: #dc3545;
+      background: var(--bad);
     }
   </style>
 </head>
@@ -182,6 +183,7 @@
       <div class="d-flex gap-2 align-items-center">
         <span class="text-muted small" id="sheetNameText"></span>
         <a class="btn btn-outline-secondary btn-sm d-none" id="backLink">← 回到管理端</a>
+        <button type="button" class="theme-btn noprint" id="themeBtn">🌓 自动</button>
       </div>
     </div>
 
@@ -260,7 +262,7 @@
       },
     ];
     const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
-    const DEFAULT_PICK_COLOR = '#93c5fd';
+    const DEFAULT_PICK_COLOR = VR_COLORS.pickDefault;
 
     let state = {};      // key → { rows, stamp, savedJson }
     let isOwner = false;
@@ -270,7 +272,7 @@
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
       return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function formatOpError(err) {
@@ -350,7 +352,7 @@
         const a = document.createElement('a');
         a.className = 'nav-link' + (s.key === current ? ' active' : '');
         a.dataset.key = s.key;
-        a.innerHTML = escapeHtml(s.label) + ' <span class="badge text-bg-light">' + (state[s.key] ? state[s.key].rows.length : 0) + '</span>' +
+        a.innerHTML = escapeHtml(s.label) + ' <span class="badge text-bg-secondary">' + (state[s.key] ? state[s.key].rows.length : 0) + '</span>' +
           (isDirty(s.key) ? '<span class="dirty-dot" title="还没保存"></span>' : '');
         li.appendChild(a);
         ul.appendChild(li);
@@ -630,6 +632,7 @@
       loadAll();
     });
   </script>
+<footer class="sitefoot noprint">© <?= year ?> 循人中学 · <?= name ?> · v<?= ver ?></footer>
 </body>
 
 </html>
