@@ -187,6 +187,12 @@ function withScriptLock_(fn) {
   try {
     return fn();
   } finally {
+    // 先把这次的写入真的送进试算表，再放锁：下一个拿到锁的人一定读到最新资料
+    try {
+      SpreadsheetApp.flush();
+    } catch (e) {
+      // ignore
+    }
     lock.releaseLock();
   }
 }
@@ -203,7 +209,13 @@ const CONFIG_CACHE_KEYS = [
   "cfg:specialTypes",
 ];
 
+// 缓存钥匙前面加版本号：部署新版本后旧缓存自动作废（lang-apps-script.md 第 3 节）
+function configCacheKey_(key) {
+  return "v" + APP_VERSION + "|" + key;
+}
+
 function getCachedConfig_(key, producer) {
+  key = configCacheKey_(key);
   let cache = null;
   try {
     cache = CacheService.getScriptCache();
@@ -226,7 +238,7 @@ function getCachedConfig_(key, producer) {
 
 function clearConfigCache_() {
   try {
-    CacheService.getScriptCache().removeAll(CONFIG_CACHE_KEYS);
+    CacheService.getScriptCache().removeAll(CONFIG_CACHE_KEYS.map(configCacheKey_));
   } catch (e) {
     // ignore
   }
@@ -440,6 +452,7 @@ function getOrCreateSpecialStatusSheet_() {
   let sheet = ss.getSheetByName(SPECIAL_STATUS_SHEET_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(SPECIAL_STATUS_SHEET_NAME);
+    protectSheet_(sheet);
     sheet.getRange(1, 1).setValue(SPECIAL_STATUS_TYPE_HEADER);
     sheet
       .getRange(1, SPECIAL_STATUS_RECORD_START_COL, 1, SPECIAL_STATUS_RECORD_HEADERS.length)
@@ -1266,6 +1279,7 @@ function getTrashSheet_() {
   let sheet = ss.getSheetByName(TRASH_SHEET_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(TRASH_SHEET_NAME);
+    protectSheet_(sheet);
     sheet.appendRow(["删除时间", "操作人邮箱"].concat(HEADERS));
     sheet.setFrozenRows(1);
     sheet.getRange(1, 1, 1, 2 + HEADERS.length).setFontWeight("bold");
@@ -1282,6 +1296,7 @@ function getAuditSheet_() {
   let sheet = ss.getSheetByName(AUDIT_SHEET_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(AUDIT_SHEET_NAME);
+    protectSheet_(sheet);
     sheet.appendRow(AUDIT_HEADERS);
     sheet.setFrozenRows(1);
     sheet.getRange(1, 1, 1, AUDIT_HEADERS.length).setFontWeight("bold");
@@ -1851,6 +1866,7 @@ function getSheetForDate_(dateString) {
   let sheet = ss.getSheetByName(monthKey);
   if (!sheet) {
     sheet = ss.insertSheet(monthKey);
+    protectSheet_(sheet);
     sheet.appendRow(HEADERS);
     sheet.setFrozenRows(1);
     sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight("bold");
@@ -2078,6 +2094,7 @@ function getOrCreateAnnouncementSheet_() {
   let sheet = ss.getSheetByName(ANNOUNCEMENT_SHEET_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(ANNOUNCEMENT_SHEET_NAME);
+    protectSheet_(sheet);
     sheet
       .getRange(1, ANNOUNCEMENT_CONTENT_COL)
       .setValue(

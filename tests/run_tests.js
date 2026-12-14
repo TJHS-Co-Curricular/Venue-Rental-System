@@ -226,7 +226,32 @@ function freshEnv(opts) {
   ok('网页：公开页面只叫 getPublicData / getWebAppUrl', !leaky.length, leaky);
 }
 
-/* ===== 7. 项目结构 ===== */
+/* ===== 7. 储存：锁、flush、缓存版本、分页锁住 ===== */
+{
+  const env = freshEnv();
+  const { g, as, ss, state } = env;
+  const f0 = state.flushes || 0;
+  as(ADMIN, () => g.createRecord({ venues: ['A101'], useDate: '2027-01-05', event: '测试', unit: '01-测试单位甲', timeStart: '08:00', timeEnd: '09:00' }));
+  ok('储存：写入后 flush 才放锁', (state.flushes || 0) > f0 && !state.locked);
+  ok('锁分页：新建的月份表、操作日志自动锁住', ss.getSheetByName('2027-01').prot && ss.getSheetByName('操作日志').prot);
+  const p = ss.getSheetByName('2027-01').prot;
+  ok('锁分页：只有拥有者能改、网域不能改', p.editors.join() === OWNER && !p.domain, p.editors);
+  throws('锁分页：只有拥有者能运行 protectAllSheets', () => as(ADMIN, () => g.protectAllSheets()), /拥有者/);
+  const msg = as(OWNER, () => g.protectAllSheets());
+  ok('锁分页：拥有者运行后全部锁住', ss.getSheets().every(s => s.prot) && /已锁住/.test(msg), msg);
+  state.effective = ADMIN; // 模拟别人直接改试算表
+  throws('锁分页：别人直接改分页被挡', () => ss.getSheetByName('系统设定').getRange(2, 1).setValue('乱改'), /受保护/);
+  state.effective = OWNER;
+  ok('锁分页：网页（以拥有者身份执行）照样能写', as(ADMIN, () => g.createRecord({ venues: ['A102'], useDate: '2027-01-05', event: '测试', unit: '01-测试单位甲', timeStart: '08:00', timeEnd: '09:00' })).count === 1);
+  g.getVenuesFromSheet_();
+  ok('缓存：钥匙前面有版本号', Array.from(state.cache.keys()).every(k => k.startsWith('v' + g.APP_VERSION + '|')) && state.cache.size > 0, Array.from(state.cache.keys()));
+  as(ADMIN, () => g.getSystemSettings());
+  const s = as(ADMIN, () => g.getSystemSettings());
+  as(ADMIN, () => g.saveSystemSettingsSection('venues', s.sections.venues.rows, s.sections.venues.stamp));
+  ok('缓存：改了设定就清掉', !Array.from(state.cache.keys()).some(k => /cfg:venues/.test(k)));
+}
+
+/* ===== 8. 项目结构 ===== */
 {
   const gi = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
   ok('结构：.clasp.json 不进 git', /^\.clasp\.json$/m.test(gi));
@@ -238,7 +263,7 @@ function freshEnv(opts) {
   })());
 }
 
-/* ===== 8. push.js：版本号、CHANGELOG、README 一起改 ===== */
+/* ===== 9. push.js：版本号、CHANGELOG、README 一起改 ===== */
 {
   const { plan } = require(path.join(ROOT, 'push.js'));
   const p = plan({ config: "var APP_VERSION = '1.2.3';\nvar APP_DATE = '2026-01-01';", changelog: '# 更新记录\n\n---\n\n## 1.2.3（2026-01-01）\n', readme: '> 系统版本：**1.2.3**（2026-01-01）' }, 'minor', '加了测试', '2026-12-14');
