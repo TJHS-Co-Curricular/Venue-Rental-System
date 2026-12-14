@@ -1,0 +1,193 @@
+/**
+ * run_tests.js —— 不用 Google 也能跑的测试：假的 SpreadsheetApp / Session / HtmlService…（见 gas_fake.js）
+ *   node tests/run_tests.js
+ * 只用合成资料（test.tjhs 邮箱、测试单位甲）。全部通过才可以 push（全局规范 60-testing.md）。
+ * 第 1 节「规矩检查」来自起始包，每个项目都留着；本项目的例外写在 CLAUDE.md「本项目例外」。
+ */
+'use strict';
+const fs = require('fs'), path = require('path');
+const { makeEnv, loadProject, OWNER } = require('./gas_fake');
+
+const ROOT = path.join(__dirname, '..');
+const SRC = path.join(ROOT, 'apps-script');
+let pass = 0, fail = 0; const fails = [];
+function ok(name, cond, info) { if (cond) pass++; else { fail++; fails.push(name + (info !== undefined ? '  → ' + JSON.stringify(info).slice(0, 400) : '')); } }
+function throws(name, fn, re) { let m = ''; try { fn(); } catch (e) { m = e.message; } ok(name, m && (!re || re.test(m)), m || '（没有出错）'); }
+const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
+const srcFiles = fs.readdirSync(SRC);
+const codeFiles = srcFiles.filter(f => /\.(js|gs)$/.test(f));
+const htmlFiles = srcFiles.filter(f => f.endsWith('.html'));
+
+const ADMIN = 'boss@test.tjhs', ADMIN2 = 't1@test.tjhs', NOBODY = 'nobody@test.tjhs';
+
+/* ---------- 准备：合成的《系统设定》 ---------- */
+function freshEnv(opts) {
+  const env = makeEnv(Object.assign({ htmlDir: SRC }, opts));
+  const P = loadProject(env, SRC);
+  const sh = env.ss.insertSheet('系统设定');
+  const rows = [
+    ['场地编号', '场地名称', '单位', '管理员邮箱', '管理员姓名', '假期设定(月)', '开始(日期)', '结束(日期)', '特殊状态'],
+    ['A101', '测试课室一', '01-测试单位甲', ADMIN, '测试主任', '12', '01', '31', '维修'],
+    ['A102', '测试课室二', 'B2-测试学会乙', ADMIN2, '测试老师', '', '', '', '不外借'],
+    ['大礼堂', '大礼堂', '', '', '', '', '', '', ''],
+  ];
+  rows.forEach((r, i) => r.forEach((v, j) => sh.put(i + 1, j + 1, v, true)));
+  sh.bg['2,3'] = '#ff0000';
+  sh.bg['2,9'] = '#00ff00';
+  env.as = (u, fn) => { const was = env.state.user; env.state.user = u; try { return fn(); } finally { env.state.user = was; } };
+  return Object.assign(env, P);
+}
+
+/* ===== 1. 规矩检查（起始包；lang-apps-script.md） ===== */
+{
+  const env = freshEnv();
+  // 网页（google.script.run）叫得到所有不以 _ 结尾的函数 → 头 3 行要检查身份；
+  // 公开函数（不用登入的页面要用）列在这里，跟 CLAUDE.md「权限模型」同一份
+  const PUBLIC_OK = [
+    'doGet', 'onOpen', 'onEdit',                        // 页面入口、简易触发器
+    'cleanupOldTrashAndAuditLogs',                       // 定时触发器（里面用 isGenuineTriggerEvent_ 检查）
+    'getVenuesFromSheet', 'getUnitsFromSheet', 'getUnitColorMap', 'getSpecialStatusesFromSheet', 'getHolidaySettings',
+    'readRecordsForMonth', 'readRecordsForRange', 'readSpecialStatusForMonth', 'readSpecialStatusForRange',
+    'getTvBoardWeekData', 'getAnnouncementContent', 'getWebAppUrl',
+    // 纯计算、没有副作用的工具（历史原因没加 _）
+    'formatDateStr', 'normalizeDateToISO', 'isClubUnitCode', 'rowToRecordObj', 'cellTimeToString', 'timeStrToMinutes',
+    'parseTimeRangeToMinutes', 'legacyTimeStringToStartEnd', 'getRowTimeRangeMinutes', 'formatRowTimeDisplay', 'parseLogTimestamp',
+    'requireAdminAccess',
+    'readSpecialStatusList',   // 暂时：下一步改成只给管理员
+  ];
+  const GUARD = /require(Admin|User|Owner)_\(|requireAdminAccess\(/;
+  const bad = [];
+  for (const f of codeFiles) {
+    const s = read(f);
+    for (const m of s.matchAll(/^function\s+([A-Za-z0-9]+)\s*\([^)]*\)\s*\{([^\n]*\n){0,3}/gm)) {
+      const name = m[1];
+      if (name.endsWith('_') || PUBLIC_OK.includes(name)) continue;
+      if (!GUARD.test(m[0])) bad.push(f + ' ' + name);
+    }
+  }
+  ok('规矩：网页叫得到的函数头 3 行都检查身份（公开的列在 PUBLIC_OK）', !bad.length, bad);
+  const base = f => f.replace(/\.(js|gs|html)$/, '');
+  ok('规矩：.gs 和 .html 没有同名', !htmlFiles.some(h => codeFiles.map(base).includes(base(h))));
+  const cfg = read('Config.js');
+  const cl = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+  const ver = (/var APP_VERSION = '([^']+)'/.exec(cfg) || [])[1];
+  ok('规矩：版本号只有 Config.js 一个来源，CHANGELOG 第一条 = 当前版本', !!ver && (cl.match(/^## \d+\.\d+\.\d+/m) || [''])[0] === '## ' + ver, ver);
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  ok('规矩：README 开头的版本 = 当前版本', readme.includes('系统版本：**' + ver + '**'));
+  ok('规矩：版本号没有写死在别的文件', codeFiles.concat(htmlFiles).filter(f => f !== 'Config.js').every(f => !new RegExp("['\"]v?" + (ver || 'x').replace(/\./g, '\\.') + "['\"]").test(read(f))));
+  ok('规矩：apps-script 里没有 push.js、测试（clasp 会全部上传）', !srcFiles.some(f => /push\.js|test/i.test(f)));
+  ok('规矩：顶层名字不重复（共享全局作用域，重复会让整个项目载入失败）', !!env.g.doGet);
+}
+
+/* ===== 2. 权限与页面 ===== */
+{
+  const env = freshEnv();
+  const { g, as } = env;
+  const pub = as('', () => g.doGet({ parameter: { page: 'table' } }));
+  ok('页面：?page=table 不用登入', pub.file === 'Table');
+  const deny = as(NOBODY, () => g.doGet({ parameter: { page: 'xyz' } }));
+  ok('页面：不认得的 page 当管理端，没登记的人被挡', /访问被拒绝/.test(deny.html || ''), deny);
+  const adm = as(ADMIN, () => g.doGet({ parameter: {} }));
+  ok('页面：管理员打开 = 管理端', adm.file === 'Admin', adm.file);
+  const set = as(ADMIN, () => g.doGet({ parameter: { page: 'settings' } }));
+  ok('页面：?page=settings = 系统设定', set.file === 'Settings');
+  ok('页面：网页图标', /CCA-VENUE\/favicon-table\.ico$/.test(pub.fav || ''), pub.fav);
+  throws('权限：没登记的人不能新增借用', () => as(NOBODY, () => g.createRecord({ venues: ['A101'], useDate: '2026-12-20', event: 'x', unit: 'y', timeStart: '08:00', timeEnd: '09:00' })), /权限不足/);
+  throws('权限：没登录也不能删', () => as('', () => g.batchDeleteRecords(['ID_x'])), /权限不足/);
+  throws('权限：维护函数只有拥有者', () => as(ADMIN, () => g.clearConfigCache()), /拥有者/);
+  ok('权限：拥有者永远是管理员', as(OWNER, () => g.requireAdminAccess()) === OWNER);
+  throws('权限：管理员名单只有拥有者能改', () => as(ADMIN, () => g.saveSystemSettingsSection('admins', [], 'x')), /拥有者/);
+}
+
+/* ===== 3. 借用：写成文字、冲突、修改、删除 ===== */
+{
+  const env = freshEnv();
+  const { g, as, ss } = env;
+  const rec = { venues: ['A101', 'A102'], useDate: '2026-12-20', endDate: '2026-12-21', event: '=测试活动', unit: '01-测试单位甲', timeStart: '08:00', timeEnd: '10:00' };
+  const r = as(ADMIN, () => g.createRecord(rec));
+  ok('新增：2 天 × 2 场地 = 4 笔', r.success && r.count === 4, r);
+  const sh = ss.getSheetByName('2026-12');
+  ok('新增：月份表自动建立、表头正确', sh && sh.get(1, 1) === 'ID' && sh.get(1, 10) === '系统时间戳');
+  const row = sh.data[1];
+  ok('写入：时间、日期、= 开头的活动都存成文字', row[4] === '08:00' && row[8] === '20/12/2026' && row[2] === '=测试活动', row);
+  ok('写入：填写人自动带入「姓名 (邮箱)」', row[6] === '测试主任 (' + ADMIN + ')', row[6]);
+  ok('写入：同一次提交共用系统时间戳', new Set(sh.rows().map(x => x[9])).size === 1);
+  ok('写入：每笔都有操作日志', ss.getSheetByName('操作日志').rows().length === 4);
+  throws('冲突：同场地同时段被挡', () => as(ADMIN, () => g.createRecord(Object.assign({}, rec, { venues: ['A101'], endDate: '', timeStart: '09:00', timeEnd: '11:00' }))), /⛔/);
+  ok('冲突：接着的时段可以', as(ADMIN, () => g.createRecord(Object.assign({}, rec, { venues: ['A101'], endDate: '', timeStart: '10:00', timeEnd: '11:00' }))).count === 1);
+  throws('校验：结束早于开始', () => as(ADMIN, () => g.createRecord(Object.assign({}, rec, { useDate: '2026-12-25', endDate: '', timeStart: '10:00', timeEnd: '09:00' }))), /⛔/);
+  throws('校验：一次超过 200 笔', () => as(ADMIN, () => g.createRecord(Object.assign({}, rec, { useDate: '2026-01-01', endDate: '2026-12-31', timeStart: '06:00', timeEnd: '07:00' }))), /⛔/);
+
+  const recs = g.readRecordsForMonth('2026-12');
+  ok('读取：日期换成 yyyy-MM-dd、有组合时间', recs.length === 5 && recs[0].使用日期 === '2026-12-20' && recs[0].时间 === '08:00-10:00', recs[0]);
+  const id = recs[0].ID, stamp = recs[0].系统时间戳;
+  as(ADMIN, () => g.updateRecord(id, { venues: ['A101'], useDate: '2026-12-22', event: '改过', unit: '01-测试单位甲', timeStart: '13:00', timeEnd: '14:00' }, '2026-12'));
+  const after = g.readRecordsForMonth('2026-12').find(x => x.ID === id);
+  ok('修改：原地更新、保留系统时间戳', after && after.活动 === '改过' && after.系统时间戳 === stamp, after);
+  ok('修改：旧版本进回收站', ss.getSheetByName('已删除记录(回收站)').rows().length === 1);
+  const del = as(ADMIN, () => g.batchDeleteRecords([id, recs[1].ID], ['2026-12']));
+  ok('删除：2 笔', del.count === 2 && g.readRecordsForMonth('2026-12').length === 3, del);
+  ok('删除：进回收站', ss.getSheetByName('已删除记录(回收站)').rows().length === 3);
+  throws('修改：已删除的不会复活', () => as(ADMIN, () => g.updateRecord(id, { venues: ['A101'], useDate: '2026-12-22', event: 'x', unit: 'y', timeStart: '13:00', timeEnd: '14:00' }, '2026-12')), /⛔/);
+
+  // 整批修改
+  const batch = as(ADMIN, () => g.readBatch(stamp));
+  ok('整批：读出同批剩下的记录', batch.length === 2, batch);
+  as(ADMIN, () => g.updateBatch(stamp, batch.map(x => x.ID), { venues: ['A102'], useDate: '2026-12-28', endDate: '2026-12-29', event: '整批改', unit: '01-测试单位甲', timeStart: '15:00', timeEnd: '16:00' }));
+  const nb = g.readRecordsForMonth('2026-12').filter(x => x.系统时间戳 === stamp);
+  ok('整批：沿用系统时间戳、换成新设定', nb.length === 2 && nb.every(x => x.活动 === '整批改' && x.场地 === 'A102'), nb);
+  throws('整批：别人改过就拒绝', () => as(ADMIN, () => g.updateBatch(stamp, ['ID_不存在'], { venues: ['A102'], useDate: '2026-12-28', event: 'x', unit: 'y', timeStart: '15:00', timeEnd: '16:00' })), /⛔/);
+}
+
+/* ===== 4. 特殊状态：删除不能动到 A 栏定义 ===== */
+{
+  const env = freshEnv();
+  const { g, as, ss } = env;
+  const r = as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['A101', 'A102'], statusNames: ['维修'], useDate: '2026-12-01', endDate: '2026-12-02' }));
+  ok('特殊状态：2 场地 × 2 天', r.success && r.count === 4, r);
+  const sh = ss.getSheetByName('特殊状态');
+  const aCol = () => sh.data.slice(1).map(x => x[0]).filter(Boolean);
+  const before = aCol();
+  const list = as(ADMIN, () => g.readSpecialStatusList());
+  ok('特殊状态：清单 4 笔，日期是文字', list.length === 4 && list[0].date === '2026-12-02', list[0]);
+  as(ADMIN, () => g.deleteSpecialStatusEntries([list[0].id, list[1].id]));
+  ok('特殊状态：删掉 2 笔剩 2 笔', as(ADMIN, () => g.readSpecialStatusList()).length === 2);
+  ok('特殊状态：A 栏定义没有被删', JSON.stringify(aCol()) === JSON.stringify(before), [before, aCol()]);
+  const types = g.getSpecialStatusesFromSheet();
+  ok('特殊状态：种类读《系统设定》【特殊状态】栏 + 底色', types[0].name === '维修' && types[0].color === '#00ff00', types);
+}
+
+/* ===== 5. 系统设定页面 ===== */
+{
+  const env = freshEnv();
+  const { g, as, ss } = env;
+  const s = as(ADMIN, () => g.getSystemSettings());
+  ok('设定：读出 5 个清单', ['venues', 'units', 'admins', 'holidays', 'statuses'].every(k => s.sections[k]), Object.keys(s.sections));
+  const venues = s.sections.venues.rows.concat([{ code: 'A103', name: '测试课室三' }]);
+  const r = as(ADMIN, () => g.saveSystemSettingsSection('venues', venues, s.sections.venues.stamp));
+  ok('设定：保存场地', r.success && g.getVenuesFromSheet().some(v => v.code === 'A103'), r);
+  throws('设定：页面打开后被改过就拒绝', () => as(ADMIN, () => g.saveSystemSettingsSection('venues', venues, s.sections.venues.stamp)), /被改过/);
+  ok('设定：有操作日志', ss.getSheetByName('操作日志').rows().some(x => x[1] === '修改系统设定'));
+}
+
+/* ===== 6. 项目结构 ===== */
+{
+  const gi = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
+  ok('结构：.clasp.json 不进 git', /^\.clasp\.json$/m.test(gi));
+  ok('结构：三份礼堂名单一致', (() => {
+    const pick = (f, n) => (new RegExp(n + '\\s*=\\s*\\[([^\\]]*)\\]').exec(read(f)) || [])[1];
+    const a = pick('Code.js', 'TV_BOARD_VENUE_NAMES'), b = pick('Admin.html', 'MAJOR_HALL_NAMES'), c = pick('Table.html', 'PREVIEW_HALL_NAMES');
+    const norm = x => (x || '').replace(/['"\s]/g, '');
+    return a && norm(a) === norm(b) && norm(a) === norm(c);
+  })());
+}
+
+/* ===== 7. push.js：版本号、CHANGELOG、README 一起改 ===== */
+{
+  const { plan } = require(path.join(ROOT, 'push.js'));
+  const p = plan({ config: "var APP_VERSION = '1.2.3';\nvar APP_DATE = '2026-01-01';", changelog: '# 更新记录\n\n---\n\n## 1.2.3（2026-01-01）\n', readme: '> 系统版本：**1.2.3**（2026-01-01）' }, 'minor', '加了测试', '2026-12-14');
+  ok('push.js：中版本 +1，三个文件一起改', p.to === '1.3.0' && /APP_VERSION = '1\.3\.0'/.test(p.config) && /## 1\.3\.0（2026-12-14）\n\n- 加了测试/.test(p.changelog) && /\*\*1\.3\.0\*\*/.test(p.readme), p);
+}
+
+console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);
+if (fail) { console.log('\n失败：\n  ' + fails.join('\n  ')); process.exitCode = 1; }
