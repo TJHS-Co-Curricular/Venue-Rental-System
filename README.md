@@ -1,15 +1,16 @@
 # 🏛️ 场地借用管理系统 (Venue Rental System)
 
 > 系统版本：**1.0.0**（2026-12-15）。各版本改了什么请看 [CHANGELOG.md](CHANGELOG.md)。版本号显示在网页页脚。
+> **所有修改都从网页做（管理端、⚙️ 系统设定），不要直接改试算表**：分页都锁住了，只有系统拥有者能直接改。
 
 循人中学联课活动处的场地借用登记与公布系统。资料存在 Google 试算表「联课处场地系统-资料库」，程序是绑定在这份试算表上的 Google Apps Script 网页应用。
 
 | 文件 | 给谁看 |
 |---|---|
 | **README.md**（本文件） | 管理员、部署的人：怎么设定、怎么用、常见问题 |
-| [Docs/需求规格.md](Docs/需求规格.md) | 系统应该做什么、确认过的业务规则 |
-| [Docs/上线检查清单.md](Docs/上线检查清单.md) | 部署、更新、上线后检查、定期维护 |
-| [CLAUDE.md](CLAUDE.md) | 开发者 / AI 助手：技术架构与坑点 |
+| [docs/需求规格.md](docs/需求规格.md) | 系统应该做什么、确认过的业务规则 |
+| [docs/上线检查清单.md](docs/上线检查清单.md) | 部署、更新、上线后检查、定期维护 |
+| [CLAUDE.md](CLAUDE.md)、[docs/设计说明.md](docs/设计说明.md) | 开发者 / AI 助手：规范、技术架构与坑点 |
 | [CHANGELOG.md](CHANGELOG.md) | 历次改动 |
 
 ## 页面与网址
@@ -25,6 +26,9 @@
 | `?page=settings` | ⚙️ 系统设定：在网页上改场地、单位、管理员、假期、特殊状态种类 | 白名单内的管理员（管理员名单只有拥有者能改） |
 
 > 三个公开页面任何拿到网址的人都能打开，不用登入（部署设定为「任何人」，维护者定 2026-11-28）。管理端另外要在管理员白名单里。
+> 公开页面的「填写人」只显示姓名，不显示 email（维护者定 2026-12-15）；管理端照样看得到完整资料。
+>
+> 每页右上角「🌓 自动 / ☀ 亮 / 🌙 暗」切换深色模式（电视看板没有按钮，跟着电视的系统设定）；页脚显示版本号。
 
 ## 表格设定（试算表里要准备的东西）
 
@@ -67,9 +71,11 @@
 | 矩阵总表 | `favicon-table.ico` | 绿底，礼堂屋顶 + 格子 |
 | 日历 | `favicon-view.ico` | 青底，月历 + 礼堂 |
 
-要换图标：在那个仓库换掉文件、推上 main，几分钟后生效，**不用重新部署**。文件名和位置不能改，那个仓库也要保持公开。本项目里的 `favicon*.ico` / `favicon*.png` 只是原稿（用 `python scripts/make_favicon.py` 产生）。
+要换图标：在那个仓库换掉文件、推上 main，几分钟后生效，**不用重新部署**。文件名和位置不能改，那个仓库也要保持公开。本项目 `assets/` 里的 `favicon*.ico` / `favicon*.png` 只是原稿（用 `python scripts/make_favicon.py` 产生）。
 
 ### 不要手动改的工作表
+
+所有分页都锁住了（只有系统拥有者能直接改），其他人打开试算表只能看。新的月份表等程序自动建的分页，建好就自动锁。
 
 - `2026-01`、`2026-02` …：每个月一张，存借用记录，由系统自动建立。
 - 《已删除记录(回收站)》：被删除、被修改前的旧记录，误删时可以从这里找回资料。
@@ -173,25 +179,33 @@
 
 ## 部署与更新
 
+程序在 `apps-script/` 文件夹（clasp 的根目录）。`push.js`、`tests/`、`assets/` 在外面，不会上传到 Google。
+
 ### 第一次部署
 
-1. 在试算表「扩展程序 → Apps Script」，建立以下文件并贴上内容（文件名要完全一致，包括 `Viewver` 这个拼法）：`Code.gs`、`Cleanup.gs`、`Export.gs`、`Menu.gs`、`Admin.html`、`Table.html`、`Viewver.html`、`TVBoard.html`。也可以用 clasp（见下方）。
+1. 把 `apps-script/` 里的文件放进试算表的 Apps Script 项目（文件名要完全一致，包括 `Viewver` 这个拼法），用下面的 `node push.js` 最方便。
 2. 「部署 → 新增部署 → 网页应用」：执行身份选「我」，存取权限选「任何人」。
-3. 拥有者在编辑器运行一次 `installMonthlyCleanupTrigger()`，建立每月自动清理。
-4. 照 [Docs/上线检查清单.md](Docs/上线检查清单.md) 做上线后检查。
+3. 拥有者在编辑器运行一次 `installMonthlyCleanupTrigger()`（每月自动清理）和 `protectAllSheets()`（锁住所有分页）。
+4. 照 [docs/上线检查清单.md](docs/上线检查清单.md) 做上线后检查。
 
 ### 每次更新程序
 
-1. 把新的代码放进 Apps Script：在本文件夹执行 `clasp push`，或在编辑器手动贴上。
-2. 「部署 → 管理部署 → 选原本的部署 → ✏️ 编辑 → 版本选『新版本』→ 部署」。这样**网址不变**。
+1. `node tests/run_tests.js`：全部通过才继续。
+2. `node push.js "这次改了什么"`：版本号 +1、CHANGELOG 加一笔、README 版本行跟着改，然后上传并核对线上版本（`--minor` 中版本、`--major` 大版本、`--dry` 只看不改）。**不要直接 `clasp push`，也绝对不要 `clasp deploy`。**
+3. 「部署 → 管理部署 → 选原本的部署 → ✏️ 编辑 → 版本选『新版本』→ 部署」。这样**网址不变**。
+4. 已经开着的页面按 Ctrl+F5；电视看板 6 小时内会自己重新载入。
 
 ⚠️ 不要用「新增部署」更新，那会产生新网址，旧网址和电视看板还是跑旧代码。
 
-### 用 clasp
+### clasp 设定
 
-- 项目文件夹里要有 `.clasp.json`，内容是 `{"scriptId":"<脚本 ID>"}`。脚本 ID 在 Apps Script 编辑器「⚙️ 项目设置」里。这个文件被 `.gitignore` 排除，重新从 GitHub 复制项目后要自己补回来。
-- `clasp push` 会让线上项目**完全变成本地文件夹的样子**：线上有、本地没有的文件会被删掉。
-- **不要用 `clasp pull`** 来「同步」，它会用线上的版本覆盖你本地还没推上去的修改。
+- `apps-script/.clasp.json` 内容是 `{"scriptId":"<脚本 ID>","rootDir":""}`。脚本 ID 在 Apps Script 编辑器「⚙️ 项目设置」里。这个文件被 `.gitignore` 排除，重新从 GitHub 复制项目后要自己补回来。
+- 上传会让线上项目**完全变成 `apps-script/` 的样子**：线上有、本地没有的文件会被删掉。
+- **不要用 `clasp pull`** 来「同步」，它会用线上的版本覆盖你本地还没推上去的修改（`push.js` 核对版本时只拉到临时文件夹，不碰本地）。
+
+### 看网页长什么样（不用上传）
+
+`node tests/preview.js` 用假资料产生 `.preview/` 里的网页，用浏览器打开就能看（要连网才载入得到 Bootstrap）。
 
 ## 试算表菜单「🏛️ 场地系统」
 
@@ -215,6 +229,7 @@
 | `installMonthlyCleanupTrigger()` | 建立每月 1 号凌晨 3 点的自动清理 | 第一次部署时运行一次 |
 | `uninstallMonthlyCleanupTrigger()` | 取消自动清理 | 不想自动清理时 |
 | `clearConfigCache()` | 清除设定缓存 | 改了格子底色想马上看到效果 |
+| `protectAllSheets()` | 把所有分页锁住，只有拥有者能直接改 | 第一次部署、或从旧版升级时运行一次 |
 | `cleanupOldBookingMonthSheets()` | 立刻清理超过保留年限的借用记录 | 一般不需要 |
 | `fixTimeColumnFormatting()` | 修复被表格误转成日期的时间资料 | 借用时间显示成一长串英文时 |
 | `migrateAllSheetsToSplitTimeSchema()` | 旧结构月份表升级 | 只有从很旧的版本升级时 |
@@ -241,10 +256,13 @@
 你的账号不在《系统设定》表【管理员邮箱】里，请拥有者加上。
 
 **更新程序后页面没变？**
-是不是只存档或 `clasp push` 了，但没有在「管理部署」里把原本的部署改成「新版本」？另外，已经开着的分页要重新整理（Ctrl+F5）。
+是不是只 `node push.js` 了，但没有在「管理部署」里把原本的部署改成「新版本」？另外，已经开着的分页要重新整理（Ctrl+F5）。
 
-**`clasp push` 显示 `Project settings not found`？**
-项目文件夹里缺 `.clasp.json`，见上方「用 clasp」。
+**`node push.js` 显示 `Project settings not found`？**
+`apps-script/` 里缺 `.clasp.json`，见上方「clasp 设定」。
+
+**想直接在试算表改，却显示「受保护」？**
+分页都锁住了，请用网页改（管理端、⚙️ 系统设定）。真的要直接改，请系统拥有者改。
 
 
 ## 技术架构
@@ -252,8 +270,8 @@
 | 组件 | 说明 |
 |---|---|
 | 资料库 | Google Sheets（借用记录按月分表） |
-| 后端 | Google Apps Script（`Code.gs` + `Cleanup.gs`），V8，以部署者身份执行 |
-| 前端 | HtmlService 页面，Bootstrap 5.3、FullCalendar 6.1.8（皆由 jsdelivr CDN 载入） |
-| 本地开发 | clasp |
+| 后端 | Google Apps Script（`apps-script/` 里的 `.js`，线上叫 `.gs`），V8，以部署者身份执行 |
+| 前端 | HtmlService 页面，共用 `Theme.html`（颜色、深色模式）；Bootstrap 5.3.0、FullCalendar 6.1.8（皆由 jsdelivr CDN 载入，本项目例外） |
+| 本地开发 | clasp + `push.js`；测试 `node tests/run_tests.js`（假的试算表 + 合成资料） |
 
-详细设计见 [CLAUDE.md](CLAUDE.md)。
+规范见 [CLAUDE.md](CLAUDE.md)，详细设计见 [docs/设计说明.md](docs/设计说明.md)。
