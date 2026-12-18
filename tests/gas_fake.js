@@ -137,6 +137,8 @@ function makeEnv(opts) {
     console,
     SpreadsheetApp: {
       getActiveSpreadsheet: () => ss, getActive: () => ss,
+      // 假的「联课处应用中心」（统一权限）：state.central = 「权限」整页的值；没有 = 打不开
+      openById: () => { state.centralReads = (state.centralReads || 0) + 1; if (!state.central) throw new Error('没有权限打开'); return { getSheetByName: n => (n === '权限' ? { getDataRange: () => ({ getValues: () => state.central }) } : null) }; },
       create: n => { const s = new Spreadsheet(n); created.push(s); return s; },
       flush() { state.flushes = (state.flushes || 0) + 1; },
       Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' },

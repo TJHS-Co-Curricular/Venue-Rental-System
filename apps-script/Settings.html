@@ -202,6 +202,14 @@
     <div class="card border-top-0 rounded-0 rounded-bottom shadow-sm">
       <div class="card-body pb-0">
         <div class="st-note mb-2" id="sectionNote"></div>
+        <div class="mb-3 d-none" id="centralBox">
+          <label class="form-label small fw-bold mb-1" for="centralUrl">统一权限试算表（「联课处应用中心」那份试算表的网址）</label>
+          <div class="d-flex gap-2">
+            <input type="url" class="form-control form-control-sm" id="centralUrl" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
+            <button type="button" class="btn btn-sm btn-primary fw-bold text-nowrap" id="centralSaveBtn">保存网址</button>
+          </div>
+          <div class="st-note mt-1">填了 = 管理员从那边读；清空 = 退回本页自己的名单。只有系统账号可以改。</div>
+        </div>
         <div class="mb-2 d-none" id="searchBox">
           <input type="search" class="form-control form-control-sm st-search" id="searchInput" placeholder="🔍 搜寻（只是筛选显示，不影响保存）">
         </div>
@@ -266,6 +274,7 @@
 
     let state = {};      // key → { rows, stamp, savedJson }
     let isOwner = false;
+    let central = { on: false };   // 统一权限（Central.gs）
     let current = 'venues';
     let busy = false;
 
@@ -315,6 +324,7 @@
     }
 
     function canEdit(key) {
+      if (key === 'admins' && central.on) return false;   // 接上统一权限：到应用中心改
       return !sectionDef(key).ownerOnly || isOwner;
     }
 
@@ -325,6 +335,8 @@
         .withSuccessHandler(function (res) {
           showLoading(false);
           isOwner = !!res.isOwner;
+          central = res.central || { on: false };
+          document.getElementById('centralUrl').value = central.url || '';
           state = {};
           SECTIONS.forEach((s) => {
             const sec = res.sections[s.key] || { rows: [], stamp: '' };
@@ -362,8 +374,13 @@
     function renderSection() {
       const def = sectionDef(current);
       const editable = canEdit(current);
-      document.getElementById('sectionNote').innerHTML = def.note +
-        (editable ? '' : '<div class="text-danger fw-bold mt-1">🔒 你不是系统拥有者，这个清单只能看，不能改。</div>');
+      const byCentral = current === 'admins' && central.on;
+      document.getElementById('centralBox').classList.toggle('d-none', !(current === 'admins' && isOwner));
+      document.getElementById('sectionNote').innerHTML = (byCentral
+        ? '已接上<b>统一权限</b>：要加人、减人，请到「联课处应用中心 › 系统设定 › 权限」的「场地借用」那一栏，最多 1 分钟后生效。这里只能看。系统拥有者本人永远可以进入，不会列在这里。' +
+          (central.error ? '<div class="text-danger fw-bold mt-1">' + escapeHtml(central.error) + '</div>' : '')
+        : def.note) +
+        (editable || byCentral ? '' : '<div class="text-danger fw-bold mt-1">🔒 你不是系统拥有者，这个清单只能看，不能改。</div>');
       document.getElementById('searchBox').classList.toggle('d-none', !def.search);
 
       let head = '<tr><th class="col-no">#</th>';
@@ -594,6 +611,34 @@
     document.getElementById('reloadBtn').addEventListener('click', function () {
       if (SECTIONS.some((s) => isDirty(s.key)) && !confirm('还没保存的修改（所有分页）都会不见，确定重新载入？')) return;
       loadAll();
+    });
+
+    document.getElementById('centralSaveBtn').addEventListener('click', function () {
+      if (busy) return;
+      const url = document.getElementById('centralUrl').value.trim();
+      if (url === (central.url || '')) {
+        showToast('没有修改，不用保存。');
+        return;
+      }
+      if (SECTIONS.some((s) => isDirty(s.key))) {
+        alert('⚠️ 还有没保存的修改，请先保存或放弃，再改统一权限。');
+        return;
+      }
+      if (!confirm(url ? '接上统一权限？\n\n之后谁能进管理端，只看「联课处应用中心」的「场地借用」那一栏。请先确认那边都登记好了。' : '清空网址，退回本页自己的管理员名单？')) return;
+      busy = true;
+      showLoading(true, '检查并保存中…');
+      google.script.run
+        .withSuccessHandler(function (res) {
+          busy = false;
+          showToast(res.connected ? '✅ 已接上统一权限' : '✅ 已退回自己的管理员名单');
+          loadAll();
+        })
+        .withFailureHandler(function (err) {
+          busy = false;
+          showLoading(false);
+          showToast(formatOpError(err), 'error');
+        })
+        .saveCentralPermUrl(url);
     });
 
     document.getElementById('renameBtn').addEventListener('click', function () {

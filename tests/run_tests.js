@@ -288,6 +288,41 @@ function freshEnv(opts) {
   ok('缓存：改了设定就清掉', !Array.from(state.cache.keys()).some(k => /cfg:venues/.test(k)));
 }
 
+/* ===== 7b. 统一权限：管理员从「联课处应用中心」读（全局规范 lang-apps-script-permission.md） ===== */
+{
+  const env = freshEnv(), { g, as, state } = env, URL_ = 'https://docs.google.com/spreadsheets/d/TESTTESTTESTTESTTESTTEST/edit';
+  const H = ['邮箱', '姓名', '状态', '备注', 'portal', 'complaint', 'venue'];
+  const table = () => [H, ['C1@test.tjhs', '中央管理员', '使用中', '', '', '', '管理员'], ['off@test.tjhs', '已停用的人', '停用', '', '', '', '管理员'], ['oth@test.tjhs', '', '使用中', '', '管理员', '管理员', ''],
+    ['bad@test.tjhs', '', '使用中', '', '', '', '老师'], ['oth@test.tjhs', '重复', '使用中', '', '', '', '管理员']];
+  const isAdm = u => { try { as(u, () => g.adminReadMonth('2027-01')); return true; } catch (e) { if (!/白名单/.test(e.message)) throw e; return false; } };
+  ok('统一权限：没填网址 → 和以前一样，不去读', isAdm(ADMIN) && !isAdm('c1@test.tjhs') && !state.centralReads && as(ADMIN, () => g.getSystemSettings()).central.on === false);
+  throws('统一权限：一般管理员不能改来源', () => as(ADMIN, () => g.saveCentralPermUrl(URL_)), /系统账号/);
+  throws('统一权限：不是管理员更不能', () => as(NOBODY, () => g.saveCentralPermUrl(URL_)), /白名单/);
+  throws('统一权限：读不到 → 不保存', () => as(OWNER, () => g.saveCentralPermUrl(URL_)), /读不到/);
+  state.central = [H.slice(0, 6)];
+  throws('统一权限：没有 venue 那一栏 → 不保存', () => as(OWNER, () => g.saveCentralPermUrl(URL_)), /venue/);
+  ok('统一权限：上面几次都没有接上', !state.props.CENTRAL_PERM_URL && isAdm(ADMIN));
+  state.central = table();
+  ok('统一权限：系统账号可以接上', as(OWNER, () => g.saveCentralPermUrl(URL_)).connected === true);
+  ok('统一权限：只看 venue 那一栏；停用、别的角色、重复行都不算', isAdm('c1@test.tjhs') && !isAdm('off@test.tjhs') && !isAdm('oth@test.tjhs') && !isAdm('bad@test.tjhs'));
+  ok('统一权限：旧名单不再有效，拥有者永远可以', !isAdm(ADMIN) && !isAdm(ADMIN2) && isAdm(OWNER));
+  state.centralReads = 0; isAdm('c1@test.tjhs'); isAdm('c1@test.tjhs');
+  ok('统一权限：1 分钟内不用重读', state.centralReads === 0);
+  const s = as('c1@test.tjhs', () => g.getSystemSettings()), so = as(OWNER, () => g.getSystemSettings());
+  ok('统一权限：设定页显示应用中心的管理员；网址只给拥有者', s.central.on && s.central.url === undefined && so.central.url === URL_ && s.sections.admins.rows.length === 1 && s.sections.admins.rows[0].email === 'c1@test.tjhs', s.sections.admins);
+  throws('统一权限：旧名单不能再改', () => as(OWNER, () => g.saveSystemSettingsSection('admins', [], '')), /联课处应用中心/);
+  ok('统一权限：别的清单照样可以保存', as('c1@test.tjhs', () => g.saveSystemSettingsSection('units', s.sections.units.rows, s.sections.units.stamp)).success);
+  ok('统一权限：「填写人」姓名从应用中心取，旧的人照旧显示', g.getCurrentUserDisplayLabel_('c1@test.tjhs') === '中央管理员 (c1@test.tjhs)' && g.getCurrentUserDisplayLabel_(ADMIN) === '测试主任 (' + ADMIN + ')' && g.getCurrentUserDisplayLabel_('off@test.tjhs') === '已停用的人 (off@test.tjhs)');
+  ok('统一权限：挡下的页面叫人找应用中心', /联课处应用中心/.test(as(ADMIN, () => g.doGet({ parameter: {} })).getContent()));
+  state.central = null; state.cache.clear(); const ce = console.error; console.error = () => {};
+  ok('统一权限：读不到 → 没有人是管理员，不退回旧名单', !isAdm('c1@test.tjhs') && !isAdm(ADMIN) && isAdm(OWNER));
+  ok('统一权限：读不到 → 公开页面照常', Array.isArray(as('', () => g.getPublicData('venues'))) && g.getCurrentUserDisplayLabel_(ADMIN) === '测试主任 (' + ADMIN + ')');
+  ok('统一权限：读不到 → 系统账号看得到原因', /读不到统一权限/.test(as(OWNER, () => g.getSystemSettings()).central.error));
+  console.error = ce; state.central = table();
+  ok('统一权限：恢复后马上能用', isAdm('c1@test.tjhs'));
+  ok('统一权限：清空 → 退回《系统设定》的名单', as(OWNER, () => g.saveCentralPermUrl('')).connected === false && isAdm(ADMIN) && !isAdm('c1@test.tjhs') && as(ADMIN, () => g.getSystemSettings()).sections.admins.rows.length === 2);
+}
+
 /* ===== 8. 项目结构 ===== */
 {
   const gi = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');

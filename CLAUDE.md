@@ -26,6 +26,7 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
   Public.js          公开资料的唯一出口 getPublicData（白名单，不给 email）；管理端完整资料 adminReadMonth
   Protect.js         锁分页：protectSheet_（新分页自动锁）、protectAllSheets（拥有者维护）
   SettingsData.js    系统设定页面的后端
+  Central.js         统一权限：管理员从联课处应用中心读（只读）
   Cleanup.js         每月定时清理、触发器安装
   Export.js          年度矩阵导出（只给试算表菜单用）
   Menu.js            试算表菜单「🏛️ 场地系统」（onOpen + menu*）
@@ -93,14 +94,16 @@ node push.js "这次改了什么"           # 小版本 +1；--minor / --major /
 | 页面路由 | `doGet()`：`PUBLIC_PAGES`（`view`/`table`/`tv`）直接回传；**其他任何 page 值**一律当管理端，先过 `checkAdminWhitelist_()` | `doGet` |
 | 公开资料（唯一出口） | `getPublicData(kind, …)`：`PUBLIC_DATA_KINDS` 白名单；只回传 `PUBLIC_RECORD_FIELDS` 的栏位，「填写人」经 `publicFiller_` 拿掉 email；月份 / 日期先检查格式，区间 ≤ 120 天 | `getPublicData` |
 | 公开但无害 | 不写入、不泄漏管理资讯 | `getWebAppUrl`（只回传网址）、`requireAdminAccess`（旧名字，转叫 `requireAdmin_()`）、`getTvBoardWeekData`（**过渡用**，转给 `getPublicData('tvWeek')`，给部署时还开着的旧电视看板；1.0.0 之后的下一个版本移除） |
-| 管理员 | 头 3 行 `requireAdmin_()`；会写入的整个包在 `withScriptLock_()` | `adminReadMonth`、`readBatch`、`readRecordsForAdmin`、`readSpecialStatusList`、`createRecord`、`updateRecord`、`updateBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`saveAnnouncementContent`、`getSystemSettings`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者） |
+| 管理员 | 头 3 行 `requireAdmin_()`；会写入的整个包在 `withScriptLock_()` | `adminReadMonth`、`readBatch`、`readRecordsForAdmin`、`readSpecialStatusList`、`createRecord`、`updateRecord`、`updateBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`saveAnnouncementContent`、`getSystemSettings`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`saveCentralPermUrl`（另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者） |
 | 拥有者维护 | 头 3 行 `requireOwner_()`（只有拥有者本人在编辑器运行才成立） | `protectAllSheets`、`migrateAllSheetsToSplitTimeSchema`、`fixTimeColumnFormatting`、`clearConfigCache`、`cleanupOldBookingMonthSheets`、`installMonthlyCleanupTrigger`、`uninstallMonthlyCleanupTrigger` |
 | 定时触发器入口 | `isGenuineTriggerEvent_(e, 名称)` 比对 `e.triggerUid`，否则退回 `requireOwner_()`。**函数名不能改** | `cleanupOldTrashAndAuditLogs` |
 | 试算表菜单 | 第一行 `requireAdmin_()`；以**按的人**的身份执行，`requireOwner_()` 在菜单里挡不住其他编辑者，所以拥有者维护函数**不放进菜单** | `onOpen`、`menuExportYearMatrix`、`menuOpenPages`、`menuClearConfigCache` |
 | 简易触发器 | 从浏览器呼叫传不进真正的表格范围，`try/catch` 安静跳过 | `onEdit` |
 | 私有 | **名字以 `_` 结尾**（含所有读表、写表、工具函数） | 其余全部 |
 
-- 管理员白名单（`readAdminDirectory_`，《系统设定》【管理员邮箱】）**不能加缓存**：移除管理员要立即生效。拥有者永远在白名单内。
+- **统一权限**（全局规范 `lang-apps-script-permission.md`，代码 `venue`，`Central.js`）：Script Property `CENTRAL_PERM_URL` 有填 = 管理员只从应用中心读，最多 1 分钟生效（维护者定 2026-12-18，取代原本的「立即生效」）；读不到不退回旧名单，公开页面照常。用 `SpreadsheetApp.openById`，不用进阶服务（没写 oauthScopes，本来就有权限）。
+- `readAdminDirectory_()` 判断权限；`readAdminNames_()` 只用来显示「填写人」姓名（含已停用的人），不要混用。
+- 没接上时的白名单（《系统设定》【管理员邮箱】）**不能加缓存**：移除管理员要立即生效。拥有者永远在白名单内。
 - 新增公开函数前先想能不能加进 `PUBLIC_DATA_KINDS`；画面要多显示一样东西才把栏位加进 `PUBLIC_RECORD_FIELDS`。
 - 前端：资料放进 `innerHTML` 前一律 `escapeHtml()`；不要把资料拼进 `onclick="..."`，用 `addEventListener` 或 `data-*` + 事件委派；每个 `google.script.run` 都要有 `withFailureHandler`。
 

@@ -140,12 +140,30 @@ function getSystemSettings() {
     const rows = readSettingsSection_(sheet, cols, section);
     sections[section] = { rows: rows, stamp: settingsStamp_(rows) };
   });
+  const central = centralStatusForSettings_(sections);
   return {
+    central: central,
     sheetName: sheet.getName(),
     legacyName: sheet.getName() === LEGACY_SETTINGS_SHEET_NAME,
     isOwner: isOwner_(),
     sections: sections,
   };
+}
+
+// 接上统一权限时，「管理员」分页改成显示应用中心的名单（只能看）。网址只给拥有者
+function centralStatusForSettings_(sections) {
+  const url = centralUrl_();
+  if (!url) return { on: false };
+  const out = { on: true, error: "" };
+  if (isOwner_()) out.url = url;
+  let rows = [];
+  try {
+    rows = Array.from(centralAdmins_().entries()).map(([email, name]) => ({ email: email, name: name }));
+  } catch (e) {
+    out.error = "读不到统一权限，现在只有系统账号能进管理端：" + (e && e.message ? e.message : e);
+  }
+  sections.admins = { rows: rows, stamp: "" };
+  return out;
 }
 
 // 检查、整理网页送来的清单；有问题就丢出 ⛔ 讯息（指出第几行）
@@ -233,6 +251,9 @@ function saveSystemSettingsSection(section, rows, stamp) {
   if (SETTINGS_SECTIONS.indexOf(section) === -1) throw new Error("⛔ 不认得的设定项目。");
   if (section === "admins" && !isOwner_()) {
     throw new Error("⛔ 管理员名单只有系统拥有者可以修改。");
+  }
+  if (section === "admins" && centralUrl_()) {
+    throw new Error("⛔ 本系统已接上统一权限，请到「联课处应用中心 › 系统设定 › 权限」改。");
   }
   const clean = normalizeSettingsRows_(section, rows);
   if (section === "venues" && clean.length === 0) {

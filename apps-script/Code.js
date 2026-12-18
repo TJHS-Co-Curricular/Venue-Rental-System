@@ -52,7 +52,8 @@ function doGet(e) {
         "<p style='margin-top:20px;font-size:15px;'>您的谷歌账户：<b>" +
         escapeHtmlServer_(userEmail || "无法获取/未登录") +
         "</b> 不在管理员白名单中。</p>" +
-        "<p class='hint'>※ 若您拥有管理权限，请联系系统拥有者在「⚙️ 系统设定」的管理员名单里加上您的账号。</p>" +
+        "<p class='hint'>※ 若您拥有管理权限，请联系系统拥有者在" +
+        (centralUrl_() ? "「联课处应用中心 › 权限」" : "「⚙️ 系统设定」的管理员名单") + "里加上您的账号。</p>" +
         "</div>" + pageFooter_() + "</body></html>",
     ))
       .setTitle("拒绝访问")
@@ -104,8 +105,30 @@ function escapeHtmlServer_(str) {
 // ====================================================================
 // 回传 Map<小写 email, 姓名>。【管理员姓名】这一列是可选的：没有这一列、或某一行
 // 没填姓名，该管理员还是在白名单里，只是自动带入「填写人」时只会显示 email。
-// ⚠️ 白名单刻意不做缓存（CacheService）——把某人从名单移除要立刻生效。
+// ⚠️ 这份名单刻意不做缓存——把某人从名单移除要立刻生效。接上统一权限后（Central.gs）改看应用中心，最多 1 分钟生效。
 function readAdminDirectory_() {
+  return centralUrl_() ? centralAdmins_() : readLocalAdminDirectory_();
+}
+
+/**
+ * 只用来显示「填写人」的姓名，不用来判断权限：应用中心（含已停用的人）→《系统设定》的【管理员姓名】。
+ * 应用中心读不到也不报错，用本地的。
+ */
+function readAdminNames_() {
+  const names = readLocalAdminDirectory_();
+  if (!centralUrl_()) return names;
+  try {
+    const all = centralAll_();
+    Object.keys(all).forEach((email) => {
+      if (all[email].name) names.set(email, all[email].name);
+    });
+  } catch (e) {
+    // 只影响显示
+  }
+  return names;
+}
+
+function readLocalAdminDirectory_() {
   const directory = new Map();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = getSettingsSheet_();
@@ -314,7 +337,7 @@ function getCurrentUserDisplayLabel_(operatorEmail) {
   const email = String(operatorEmail || Session.getActiveUser().getEmail() || "").trim();
   if (!email) return "未知使用者";
   try {
-    const name = readAdminDirectory_().get(email.toLowerCase());
+    const name = readAdminNames_().get(email.toLowerCase());
     if (name) return `${name} (${email})`;
   } catch (e) {
     // 读不到名单就退回只用 email
@@ -647,7 +670,7 @@ function makeSpecialStatusFillerLabeler_() {
     if (!/^[^\s@()]+@[^\s@()]+$/.test(text)) return text;
     if (directory === null) {
       try {
-        directory = readAdminDirectory_();
+        directory = readAdminNames_();
       } catch (e) {
         directory = new Map();
       }
