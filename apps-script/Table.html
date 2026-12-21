@@ -113,6 +113,18 @@
       gap: 8px;
     }
 
+    /* 🏢 只看某个单位：选了单位时选单变蓝底，提醒现在只显示一部分 */
+    #unitFilter {
+      width: auto;
+      max-width: 220px;
+    }
+
+    #unitFilter.active {
+      border-color: var(--accent);
+      background-color: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
     /* 🆕 表格 + 右侧公告栏并排显示的容器 */
     .content-row {
       display: flex;
@@ -584,6 +596,9 @@
           <select id="monthSelect" class="form-select form-select-sm" style="width:75px;"
             onchange="handleYearMonthChange()"></select>
           <input type="hidden" id="monthPicker">
+          <select id="unitFilter" class="form-select form-select-sm ms-2" aria-label="只看某个单位">
+            <option value="">🏢 全部单位</option>
+          </select>
         </div>
 
         <div class="month-picker-card ms-auto" id="updateTimeCard">
@@ -669,6 +684,7 @@
     let staticVenues = [];
     let unitColorList = []; // 🎨 [{unit, color}]，来自《系统设定》"单位"列的手动格子底色，严格保持表格原本的上下顺序
     let unitColorMap = new Map(); // 上面数组的查找版（unit -> color），矩阵格子染色时用
+    let selectedUnit = ''; // 🏢 目前只看的单位（空 = 全部），buildRecordIndex 按它过滤
     let recordIndex = new Map(); // ⚡ 性能优化：日期+场地 -> 记录数组的索引，避免矩阵每一格都重新扫描全部记录
     let specialStatusColorList = []; // 🚧 [{name, color}]，来自《特殊状态》表 A 列的手动列出+上色，图例用
     let specialStatusList = []; // 🚧 当月的特殊状态标记 [{venueCode, venueName, status, color, date}]
@@ -721,6 +737,23 @@
         unitColorMap = new Map();
         checkAndRender(++loadCounter);
       }).getPublicData('unitColors');
+
+      // 🏢 只看某个单位（2026-12-21，跟日历一样）：只藏借用记录；特殊状态、假期、右边活动预告照常。
+      // 换单位不重新向后端要资料，只重画矩阵
+      const unitSel = document.getElementById('unitFilter');
+      google.script.run.withSuccessHandler(function (units) {
+        (units || []).forEach(function (u) {
+          const opt = document.createElement('option');
+          opt.value = String(u);
+          opt.textContent = String(u);
+          unitSel.appendChild(opt);
+        });
+      }).withFailureHandler(function () { /* 读不到单位名单就只有「全部单位」 */ }).getPublicData('units');
+      unitSel.addEventListener('change', function () {
+        selectedUnit = unitSel.value;
+        unitSel.classList.toggle('active', !!selectedUnit);
+        renderMatrix();
+      });
 
       // 🚧 拉取状态种类和颜色（《系统设定》【状态】栏），做图例跟矩阵染色用
       google.script.run.withSuccessHandler(function (list) {
@@ -1155,6 +1188,7 @@
     function buildRecordIndex() {
       const index = new Map();
       bookingRecords.forEach(r => {
+        if (selectedUnit && String(r.单位 || '').trim() !== selectedUnit) return;
         const recDate = r.使用日期 || '';
         const rawVenue = (r.场地 || '').trim();
         // 兼容历史数据可能存的是场地名称而非编号

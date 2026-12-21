@@ -6,7 +6,7 @@
  */
 
 /** 系统版本：不要手改，用 node push.js 发布 */
-var APP_VERSION = '1.1.1';
+var APP_VERSION = '1.1.2';
 var APP_DATE = '2026-12-21';
 /** 中文程序名：网页页脚用 */
 var APP_NAME = '场地借用系统';
