@@ -50,6 +50,29 @@
       margin-left: 4px;
     }
 
+    /* 📅 年 / 月下拉选单：放在日历工具列「今天」按钮旁边，跟矩阵总表一样 */
+    .ym-picker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: 10px;
+      vertical-align: middle;
+    }
+
+    .ym-picker select {
+      width: auto;
+    }
+
+    .ym-picker #unitFilter {
+      max-width: 220px;
+    }
+
+    .ym-picker #unitFilter.active {
+      border-color: var(--accent);
+      background-color: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
     /* 🎨 单位颜色图例：跟矩阵总表一致的圆角色块 chip 样式 */
     .legend-chips {
       display: flex;
@@ -523,7 +546,9 @@
         start: eventStart,
         end: eventEnd,
         allDay: isAllDay,
+        display: bookingDisplay(unitName || '-'),
         extendedProps: {
+          isBooking: true,
           time: item.时间 || '-',
           filler: item.填写人 || '无',
           unit: unitName || '-',
@@ -644,6 +669,85 @@
 
     let calendarInstance = null;
 
+    // 📅 年 / 月下拉选单（2026-12-21，跟矩阵总表一样）：插在工具列「今天」旁边；
+    // 选了就跳到那个月的 1 号，翻页、按「今天」时跟着日历更新
+    function setupYearMonthPicker(calendar) {
+      const chunk = document.querySelector('#calendar .fc-header-toolbar .fc-toolbar-chunk');
+      if (!chunk) return;
+      const box = document.createElement('span');
+      box.className = 'ym-picker noprint';
+      box.innerHTML = '<select id="yearSelect" class="form-select form-select-sm" aria-label="年份"></select>' +
+        '<select id="monthSelect" class="form-select form-select-sm" aria-label="月份"></select>' +
+        '<select id="unitFilter" class="form-select form-select-sm" aria-label="只看某个单位">' +
+        '<option value="">🏢 全部单位</option></select>';
+      chunk.appendChild(box);
+      const yearSel = document.getElementById('yearSelect');
+      const monthSel = document.getElementById('monthSelect');
+      for (let m = 1; m <= 12; m++) {
+        const opt = document.createElement('option');
+        opt.value = String(m).padStart(2, '0');
+        opt.textContent = m + '月';
+        monthSel.appendChild(opt);
+      }
+      const onPick = function () {
+        calendar.gotoDate(yearSel.value + '-' + monthSel.value + '-01');
+      };
+      yearSel.addEventListener('change', onPick);
+      monthSel.addEventListener('change', onPick);
+      syncYearMonthPicker(calendar);
+      calendar.on('datesSet', function () { syncYearMonthPicker(calendar); });
+
+      // 🏢 只看某个单位（2026-12-21）：只藏借用记录；特殊状态、假期照常显示。
+      // 换单位不重新向后端要资料，只把已经载入的事件藏起 / 显示
+      const unitSel = document.getElementById('unitFilter');
+      google.script.run
+        .withSuccessHandler(function (units) {
+          (units || []).forEach(function (u) {
+            const opt = document.createElement('option');
+            opt.value = String(u);
+            opt.textContent = String(u);
+            unitSel.appendChild(opt);
+          });
+        })
+        .withFailureHandler(function () { /* 读不到单位名单就只有「全部单位」，日历照常 */ })
+        .getPublicData('units');
+      unitSel.addEventListener('change', function () {
+        selectedUnit = unitSel.value;
+        unitSel.classList.toggle('active', !!selectedUnit);
+        calendar.getEvents().forEach(function (ev) {
+          if (ev.extendedProps.isBooking) ev.setProp('display', bookingDisplay(ev.extendedProps.unit));
+        });
+      });
+    }
+
+    // 🏢 目前选的单位（空 = 全部）；借用事件按这个决定显示还是藏起
+    let selectedUnit = '';
+    function bookingDisplay(unit) {
+      return !selectedUnit || unit === selectedUnit ? 'auto' : 'none';
+    }
+
+    // 年份给今年前后各 3 年；日历翻到范围外的年份时也加进去
+    function syncYearMonthPicker(calendar) {
+      const yearSel = document.getElementById('yearSelect');
+      const monthSel = document.getElementById('monthSelect');
+      if (!yearSel || !monthSel) return;
+      const d = calendar.view.currentStart;
+      const y = d.getFullYear();
+      const thisYear = new Date().getFullYear();
+      const from = Math.min(thisYear - 3, y), to = Math.max(thisYear + 3, y);
+      if (yearSel.options.length !== to - from + 1 || yearSel.options[0].value !== String(from)) {
+        yearSel.innerHTML = '';
+        for (let yy = from; yy <= to; yy++) {
+          const opt = document.createElement('option');
+          opt.value = String(yy);
+          opt.textContent = yy + '年';
+          yearSel.appendChild(opt);
+        }
+      }
+      yearSel.value = String(y);
+      monthSel.value = String(d.getMonth() + 1).padStart(2, '0');
+    }
+
     function initCalendar() {
       const calendarEl = document.getElementById('calendar');
 
@@ -759,6 +863,7 @@
       });
       calendar.render();
       calendarInstance = calendar;
+      setupYearMonthPicker(calendar);
     }
   </script>
 <footer class="sitefoot noprint">© <?= year ?> 循人中学 · <?= name ?> · v<?= ver ?></footer>
