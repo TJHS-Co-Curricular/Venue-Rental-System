@@ -242,6 +242,59 @@ function freshEnv(opts) {
   ok('整批移动：单独删掉的不会补回来', list.length === 3 && show(list) === 'A101 2027-01-10, A101 2027-01-11, A102 2027-01-10', show(list));
 }
 
+/* ===== 3d. 资料安全（1.5.0，维护者定 2026-12-27） ===== */
+{
+  const env = freshEnv();
+  const { g, as, ss } = env;
+  const read = mk => as(ADMIN, () => g.adminReadMonth(mk));
+  const form = { useDate: '2026-12-20', event: '活动甲', unit: '01-测试单位甲', timeStart: '08:00', timeEnd: '10:00', filler: '测试老师' };
+  // 旧的日志分页只有 8 栏：自动补「使用日期」，旧的行不动
+  const log = ss.insertSheet('操作日志');
+  ['时间', '操作类型', '操作人邮箱', '记录ID', '场地', '活动', '单位', '时间段'].forEach((h, j) => log.put(1, j + 1, h, true));
+  ['2026-12-01 08:00:00', '新增', ADMIN, 'ID_旧', 'A101', '旧活动', '', '08:00-09:00'].forEach((x, j) => log.put(2, j + 1, x, true));
+  as(ADMIN, () => g.createRecord(Object.assign({}, form, { venues: ['A101', 'A102'], endDate: '2026-12-21' })));
+  ok('日志：旧分页自动补「使用日期」栏，旧标题和旧行不变', log.get(1, 8) === '时间段' && log.get(1, 9) === '使用日期' && log.get(2, 4) === 'ID_旧' && !log.get(2, 9));
+  ok('日志：每笔借用都写使用日期', log.rows().slice(1).map(r => r[8]).sort().join() === '20/12/2026,20/12/2026,21/12/2026,21/12/2026', log.rows());
+
+  // 编辑：别人刚改过就拒绝
+  const seen = read('2026-12').find(x => x.场地 === 'A101' && x.使用日期 === '2026-12-20');
+  const batchSeen = as(ADMIN, () => g.readBatch(seen.系统时间戳));
+  const save = (rec, event, exp) => as(ADMIN2, () => g.updateRecord(rec.ID, Object.assign({}, form, { venues: ['A101'], event }), '2026-12', exp));
+  save(seen, '甲改过', seen);
+  throws('编辑：别人刚改过内容就拒绝，不盖掉', () => save(seen, '乙改过', seen), /刚刚被其他人/);
+  ok('编辑：先保存的那份还在', read('2026-12').find(x => x.ID === seen.ID).活动 === '甲改过');
+  const batchSave = list => as(ADMIN, () => g.updateBatch(seen.系统时间戳, list, Object.assign({}, form, { venues: ['A101'], event: '整批改' })));
+  throws('整批编辑：笔数一样但内容被改过也拒绝', () => batchSave(batchSeen), /刚刚被其他人/);
+  ok('整批编辑：没有人改过就可以保存', batchSave(as(ADMIN, () => g.readBatch(seen.系统时间戳))).created === 1);
+
+  // 删除：先进回收站才删。假装写回收站时出错，借用必须还在
+  const left = read('2026-12');
+  const trash = ss.getSheetByName('已删除记录(回收站)');
+  const realRange = trash.getRange;
+  trash.getRange = () => { throw new Error('测试：写不进回收站'); };
+  throws('删除：写不进回收站就不删', () => as(ADMIN, () => g.batchDeleteRecords(left.map(x => x.ID), ['2026-12'])), /写不进回收站/);
+  trash.getRange = realRange;
+  ok('删除：写不进回收站时借用还在', read('2026-12').length === left.length && left.length > 0);
+  const t0 = trash.rows().length;
+  as(ADMIN, () => g.batchDeleteRecords(left.map(x => x.ID), ['2026-12']));
+  ok('删除：正常时进回收站并删掉', trash.rows().length === t0 + left.length && read('2026-12').length === 0);
+
+  // 特殊状态：取消时逐笔写日志
+  as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['A101', 'A102'], statusNames: ['维修'], useDate: '2026-12-01', endDate: '2026-12-02' }));
+  const st = as(ADMIN, () => g.readSpecialStatusList()).filter(s => s.date === '2026-12-02');
+  as(ADMIN, () => g.deleteSpecialStatusEntries(st.map(s => s.id)));
+  const del = log.rows().filter(r => r[1] === '删除特殊状态');
+  ok('日志：取消特殊状态逐笔写场地、状态、日期', del.length === 2 && del.map(r => r[4]).sort().join() === 'A101,A102' && del.every(r => r[5] === '维修' && r[8] === '02/12/2026'), del);
+
+  // 特殊状态读取失败要报错，不能当成没有状态
+  const ssSheet = ss.getSheetByName('特殊状态');
+  const realLast = ssSheet.getLastRow;
+  ssSheet.getLastRow = () => { throw new Error('测试：读不到'); };
+  throws('特殊状态：管理端读取失败要报错', () => as(ADMIN, () => g.readSpecialStatusList()), /特殊状态读取失败/);
+  throws('特殊状态：公开页面读取失败要报错', () => as(NOBODY, () => g.getPublicData('monthStatus', '2026-12')), /特殊状态读取失败/);
+  ssSheet.getLastRow = realLast;
+}
+
 /* ===== 4. 特殊状态：删除不能动到 A 栏定义 ===== */
 {
   const env = freshEnv();

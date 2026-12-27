@@ -81,7 +81,7 @@ node push.js "这次改了什么"           # 小版本 +1；--minor / --major /
 1. **一律用 `appendRowsAsText_(sheet, rows, startCol?, startRow?)` 写入**，不要用 `appendRow()` / 直接 `setValues()` 写使用者资料。它先把格子设成 `@` 纯文本再写：Google Sheets 会把 `"06:00"` 转成时间、把 `"5/10/2026"` 按地区转成日期（美国地区日/月对调）、把 `=` `+` `-` 开头的文字当公式。新建的月份表、回收站、特殊状态记录区整块预设为 `@`。日期存 `dd/MM/yyyy` 文字、时间存 `HH:mm` 文字；前后端之间一律 `yyyy-MM-dd`。
 2. **所有改动表格的操作包在 `withScriptLock_(fn)` 里**（最多等 30 秒；结束时先 `SpreadsheetApp.flush()` 再放锁）。冲突检查在拿到锁之后做。锁**不可重入**：锁里面不要再呼叫另一个也会拿锁的公开函数。
 3. 写完：改了设定就 `clearConfigCache_()`（这个项目的 cacheBump，缓存钥匙带版本号）；每笔写入都进《操作日志》（借用 `buildAuditRow_`，其它 `logSpecialStatusAudit_`）；删除、修改的旧版本进《已删除记录(回收站)》。
-4. **整批写或整批不写**：`createRecord` 先扫完整批冲突再写；`updateBatch` 比对 `expectedIds`，有人改过就拒绝，然后先写新的再删旧的（中途失败最多多出重复，不会丢资料）；系统设定按 `settingsStamp_` 拒绝过期的保存。
+4. **整批写或整批不写**：`createRecord` 先扫完整批冲突再写；`updateRecord`、`updateBatch`、`moveBatch` 比对网页打开时看到的内容，有人改过就拒绝；**删任何借用之前，先写进回收站并 `flush()`**；`updateBatch`、`moveBatch` 先写新的再删旧的（中途失败最多多出重复，不会丢资料）；系统设定按 `settingsStamp_` 拒绝过期的保存。
 5. 删行前呼叫 `ensureSpareRow_(sheet)`；「填写日期」由服务器 `todayIso_()` 决定，不信任浏览器；本地今天用 `localTodayIso()` / `todayIso_()`，不要用 `toISOString()`。
 6. 新建分页后马上 `protectSheet_(sheet)`（只有拥有者能直接改）。编号用 `"ID_" + Utilities.getUuid()`，不重用。
 

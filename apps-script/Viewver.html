@@ -256,6 +256,12 @@
       </div>
     </div>
 
+    <!-- 🚧 特殊状态读不到时才出现：不能让人以为「没有状态」 -->
+    <div class="alert alert-warning py-1 px-2 mb-2 small d-none align-items-center justify-content-between gap-2 noprint"
+      id="statusErrorBar" role="alert">
+      <span>⚠️ 特殊状态读取失败，🚧 可能没有显示完整。</span>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="statusRetryBtn">🔄 重试</button>
+    </div>
     <div id="calendar"></div>
   </div>
 
@@ -376,6 +382,12 @@
         cur.setDate(cur.getDate() + 1);
       }
       return events;
+    }
+
+    function showStatusError(on) {
+      const bar = document.getElementById('statusErrorBar');
+      bar.classList.toggle('d-none', !on);
+      bar.classList.toggle('d-flex', on);
     }
 
     document.addEventListener('DOMContentLoaded', function () {
@@ -818,9 +830,11 @@
           google.script.run
             .withSuccessHandler(function (list) {
               combinedEvents = combinedEvents.concat(buildAllDayEventsFromSpecialStatus(list || []));
+              showStatusError(false);
               finishOne();
             })
             .withFailureHandler(function () {
+              showStatusError(true);
               finishOne();
             })
             .getPublicData('rangeStatus', startDateStr, endDateStr);
@@ -862,6 +876,7 @@
         }
       });
       calendar.render();
+      document.getElementById('statusRetryBtn').addEventListener('click', () => calendar.refetchEvents());
       calendarInstance = calendar;
       setupYearMonthPicker(calendar);
     }

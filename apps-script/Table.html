@@ -626,6 +626,12 @@
       </div>
     </div>
 
+    <!-- 🚧 特殊状态读不到时才出现：不能让人以为「没有状态」 -->
+    <div class="alert alert-warning py-1 px-2 mb-2 small d-none align-items-center justify-content-between gap-2 noprint"
+      id="statusErrorBar" role="alert">
+      <span>⚠️ 特殊状态读取失败，🚧 可能没有显示完整。</span>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="statusRetryBtn">🔄 重试</button>
+    </div>
     <div class="content-row">
       <div class="excel-table-wrapper">
         <table class="matrix-table" id="matrixTable">
@@ -1126,6 +1132,14 @@
 
     // 🚧 同时拉「当月借用记录」和「当月特殊状态标记」这两笔独立的数据，两个都回来了才算完成，
     // 避免矩阵渲染的时候特殊状态数据还没到，格子先漏画一次颜色
+    function showStatusError(on) {
+      const bar = document.getElementById('statusErrorBar');
+      bar.classList.toggle('d-none', !on);
+      bar.classList.toggle('d-flex', on);
+    }
+
+    document.getElementById('statusRetryBtn').addEventListener('click', onMonthChange);
+
     let monthRequestSeq = 0;
     function loadRecordsForSelectedMonth(callback) {
       const selectedMonth = document.getElementById('monthPicker').value;
@@ -1135,12 +1149,14 @@
       let pending = 2;
       let nextRecords = [];
       let nextStatuses = [];
+      let statusFailed = false;
       const finishOne = function () {
         pending--;
         if (pending === 0) {
           if (mySeq !== monthRequestSeq) return;
           bookingRecords = nextRecords;
           specialStatusList = nextStatuses;
+          showStatusError(statusFailed);
           updateRefreshTimeDisplay();
           if (callback) callback();
         }
@@ -1169,7 +1185,8 @@
           finishOne();
         })
         .withFailureHandler(function () {
-          nextStatuses = [];
+          nextStatuses = specialStatusList; // 背景刷新失败时保留上一次的（每笔都有日期，不会画到别的月份）
+          statusFailed = true;
           finishOne();
         })
         .getPublicData('monthStatus', selectedMonth);

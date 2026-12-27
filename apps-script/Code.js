@@ -654,7 +654,9 @@ function createSpecialStatusEntries(payload) {
     );
 
     const summary = `新增特殊状态：${venues.join("、")} 设为「${statusNames.join("、")}」，共 ${rowsToAppend.length} 笔`;
-    logSpecialStatusAudit_("新增特殊状态", operatorEmail, summary);
+    const lastDate = dates[dates.length - 1];
+    const dateText = formatDateStr_(dates[0]) + (dates.length > 1 ? " 至 " + formatDateStr_(lastDate) : "");
+    logSpecialStatusAudit_("新增特殊状态", operatorEmail, summary, dateText);
     return { success: true, count: rowsToAppend.length };
   });
 }
@@ -713,7 +715,7 @@ function readSpecialStatusForRange_(startDateStr, endDateStr) {
     }
     return results;
   } catch (err) {
-    return [];
+    throw new Error("特殊状态读取失败：" + err.message); // 不能回传空清单：看起来会像「没有状态」
   }
 }
 
@@ -730,7 +732,7 @@ function readSpecialStatusForMonth_(monthKey) {
     const endStr = monthKey + "-" + String(daysInMonth).padStart(2, "0");
     return readSpecialStatusForRange_(startStr, endStr);
   } catch (err) {
-    return [];
+    throw err;
   }
 }
 
@@ -764,7 +766,7 @@ function readSpecialStatusList() {
     list.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     return list;
   } catch (err) {
-    return [];
+    throw new Error("特殊状态读取失败：" + err.message); // 不能回传空清单：看起来会像「没有状态」
   }
 }
 
@@ -779,27 +781,40 @@ function deleteSpecialStatusEntries(ids) {
     const block = readSpecialStatusRecordBlock_(sheet);
     const idSet = new Set(ids.map(String));
     const idIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("ID");
+    const auditRows = [];
     let deletedCount = 0;
     for (let i = block.data.length - 1; i >= 0; i--) {
       if (idSet.has(String(block.data[i][idIdx]))) {
+        // 每一笔都记下是哪个场地、哪个状态、哪一天，误删了可以照着补回来
+        const rec = {};
+        SPECIAL_STATUS_RECORD_HEADERS.forEach((h, k) => (rec[h] = block.data[i][k]));
+        auditRows.push([
+          nowStamp_(),
+          "删除特殊状态",
+          operatorEmail || "未知",
+          rec["ID"],
+          rec["场地编号"],
+          rec["状态名称"],
+          "",
+          "",
+          formatDateStr_(normalizeDateToISO_(rec["使用日期"])),
+        ]);
         sheet
           .getRange(block.firstRow + i, SPECIAL_STATUS_RECORD_START_COL, 1, SPECIAL_STATUS_RECORD_HEADERS.length)
           .deleteCells(SpreadsheetApp.Dimension.ROWS);
         deletedCount++;
       }
     }
-    if (deletedCount > 0) {
-      logSpecialStatusAudit_("删除特殊状态", operatorEmail, `删除了 ${deletedCount} 笔特殊状态标记`);
-    }
+    appendAuditRows_(auditRows);
     return { success: true, count: deletedCount };
   });
 }
 
 // 特殊状态 / 公告栏用的简化版操作日志（跟 logAudit_() 共用同一张《操作日志》表，但栏位形状对不上
 // 一般借用记录的 HEADERS，所以摘要文字直接放进"活动"那一栏，其余栏位留空）
-function logSpecialStatusAudit_(actionType, operatorEmail, summaryText) {
+function logSpecialStatusAudit_(actionType, operatorEmail, summaryText, dateText) {
   try {
-    appendAuditRows_([[nowStamp_(), actionType, operatorEmail || "未知", "", "", summaryText, "", ""]]);
+    appendAuditRows_([[nowStamp_(), actionType, operatorEmail || "未知", "", "", summaryText, "", "", dateText || ""]]);
   } catch (e) {
     console.error("写入操作日志失败: " + e.message);
   }
@@ -1334,7 +1349,7 @@ function getTrashSheet_() {
   return sheet;
 }
 
-const AUDIT_HEADERS = ["时间", "操作类型", "操作人邮箱", "记录ID", "场地", "活动", "单位", "时间段"];
+const AUDIT_HEADERS = ["时间", "操作类型", "操作人邮箱", "记录ID", "场地", "活动", "单位", "时间段", "使用日期"]; // 只能在最后面补栏
 
 function getAuditSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1345,6 +1360,18 @@ function getAuditSheet_() {
     sheet.appendRow(AUDIT_HEADERS);
     sheet.setFrozenRows(1);
     sheet.getRange(1, 1, 1, AUDIT_HEADERS.length).setFontWeight("bold");
+    return sheet;
+  }
+  // 旧的日志分页没有后来加的栏（使用日期，1.5.0）：第一次用到时自动补标题，旧的行留空
+  const width = sheet.getLastColumn();
+  if (width < AUDIT_HEADERS.length) {
+    if (sheet.getMaxColumns() < AUDIT_HEADERS.length) {
+      sheet.insertColumnsAfter(sheet.getMaxColumns(), AUDIT_HEADERS.length - sheet.getMaxColumns());
+    }
+    sheet
+      .getRange(1, width + 1, 1, AUDIT_HEADERS.length - width)
+      .setValues([AUDIT_HEADERS.slice(width)])
+      .setFontWeight("bold");
   }
   return sheet;
 }
@@ -1381,6 +1408,7 @@ function buildAuditRow_(actionType, operatorEmail, rowValues, headers) {
   const venueIdx = headers.indexOf("场地");
   const eventIdx = headers.indexOf("活动");
   const unitIdx = headers.indexOf("单位");
+  const dateIdx = headers.indexOf("使用日期");
   return [
     nowStamp_(),
     actionType,
@@ -1390,6 +1418,7 @@ function buildAuditRow_(actionType, operatorEmail, rowValues, headers) {
     eventIdx > -1 ? rowValues[eventIdx] : "",
     unitIdx > -1 ? rowValues[unitIdx] : "",
     formatRowTimeDisplay_(headers, rowValues),
+    dateIdx > -1 ? formatDateStr_(normalizeDateToISO_(rowValues[dateIdx])) : "",
   ];
 }
 
@@ -1687,16 +1716,21 @@ function batchDeleteRecords(ids, monthHints) {
       const lastCol = sheet.getLastColumn();
       const headers = getSheetHeaders_(sheet);
       rows.sort((a, b) => b - a);
-      // 先把要删的整行读出来归档（误删可以从回收站找回）
+      // 先把要删的整行读出来归档（误删可以从回收站找回）。整张表一次读完，不一行一行读
+      const data = sheet.getRange(1, 1, rows[0], lastCol).getValues();
       rows.forEach((rowNumber) => {
-        const values = sheet.getRange(rowNumber, 1, 1, lastCol).getValues()[0];
+        const values = data[rowNumber - 1];
         trashRows.push(buildTrashRow_(headers, values, operatorEmail));
         auditRows.push(buildAuditRow_("删除", operatorEmail, values, headers));
       });
+    });
+    // ⚠️ 一定先进回收站、确定写进去了才删：中途超时最多回收站多几行，不会有记录两边都没有
+    appendRowsAsText_(getTrashSheet_(), trashRows);
+    SpreadsheetApp.flush();
+    bySheet.forEach(({ sheet, rows }) => {
       ensureSpareRow_(sheet);
       rows.forEach((rowNumber) => sheet.deleteRow(rowNumber));
     });
-    appendRowsAsText_(getTrashSheet_(), trashRows);
     appendAuditRows_(auditRows);
     return { success: true, count: found.length };
   });
@@ -1705,10 +1739,25 @@ function batchDeleteRecords(ids, monthHints) {
 // 比对「有没有人刚改过」看的栏位
 const RECORD_COMPARE_FIELDS = ["场地", "使用日期", "时间", "活动", "单位", "填写人"];
 
+function isSameRecord_(now, seen) {
+  return RECORD_COMPARE_FIELDS.every((k) => String(now[k] || "") === String(seen[k] || ""));
+}
+
+// rows = findBatchRows_ 现在读到的整批；seenList = 网页打开时看到的整批记录。
+// 部署新版时还开着的旧网页送来的是 ID 清单（文字），那就只比对 ID
+function isBatchUnchanged_(rows, seenList) {
+  const seen = new Map((seenList || []).map((r) => (r && typeof r === "object" ? [String(r.ID), r] : [String(r), null])));
+  if (rows.length === 0 || rows.length !== seen.size) return false;
+  return rows.every((r) => {
+    const id = String(r.obj.ID);
+    return seen.has(id) && (seen.get(id) === null || isSameRecord_(r.obj, seen.get(id)));
+  });
+}
+
 // ✏️ 修改单笔记录：原地改写那一行（以前是"先删除再新增"，会有几个问题：记录拿到新的
 // 系统时间戳、从「🔗同批」里脱离；中途失败时原记录已经删掉；被别人删掉的记录还会"复活"）。
 // 如果使用日期换到别的月份，才会从旧月份表搬到新月份表。
-// expected（可不传）：网页上看到的旧内容；跟表里现在的不一样 = 有人刚改过，拒绝（「移动」用，R-BK-23）
+// expected：网页上看到的旧内容；跟表里现在的不一样 = 有人刚改过，拒绝。没有传（部署新版时还开着的旧网页）就不比对
 function updateRecord(id, record, monthHint, expected) {
   const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   const input = normalizeRecordInput_(record);
@@ -1732,7 +1781,7 @@ function updateRecord(id, record, monthHint, expected) {
     const oldHeaders = getSheetHeaders_(oldSheet);
     const oldValues = oldSheet.getRange(found.rowNumber, 1, 1, oldSheet.getLastColumn()).getValues()[0];
     const oldObj = rowToRecordObj_(oldHeaders, oldValues);
-    if (expected && RECORD_COMPARE_FIELDS.some((k) => String(oldObj[k] || "") !== String(expected[k] || ""))) {
+    if (expected && !isSameRecord_(oldObj, expected)) {
       throw new Error("⛔ 这笔记录刚刚被其他人修改过，请看清楚最新内容后再操作一次。");
     }
 
@@ -1817,11 +1866,11 @@ function readBatch(timestamp) {
 }
 
 // 用新的设定整批取代原本那一批：
-// - expectedIds 是管理端载入时看到的那批 ID，如果这段时间里有人改过/删过这批，直接拒绝，避免覆盖别人的修改
+// - expectedList 是管理端载入时看到的那批记录，如果这段时间里有人改过/删过这批（笔数或内容不同），直接拒绝，避免覆盖别人的修改
 // - 冲突检查会排除整批旧记录（旧记录跟新设定重叠不算冲突）
 // - 先写入新记录、再删旧记录（中途失败最多是多出重复，不会把资料弄丢）；旧记录全部进回收站
 // - 新记录沿用原本的「系统时间戳」，修改后仍然是同一批
-function updateBatch(timestamp, expectedIds, record) {
+function updateBatch(timestamp, expectedList, record) {
   const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   const input = normalizeRecordInput_(record);
   const venues = uniqueNonEmpty_(record.venues);
@@ -1837,9 +1886,7 @@ function updateBatch(timestamp, expectedIds, record) {
       throw new Error("⛔ 找不到这一批记录（可能已经被其他管理员删除）。请重新整理列表后再操作。");
     }
     const oldIds = new Set(oldRows.map((r) => String(r.values[0])));
-    const expected = new Set((expectedIds || []).map(String));
-    const sameSet = expected.size === oldIds.size && Array.from(oldIds).every((id) => expected.has(id));
-    if (!sameSet) {
+    if (!isBatchUnchanged_(oldRows, expectedList)) {
       throw new Error("⛔ 这一批记录刚刚被其他人修改或删除过，请重新整理列表、重新打开整批编辑后再保存。");
     }
 
@@ -1891,8 +1938,9 @@ function updateBatch(timestamp, expectedIds, record) {
       created += rows.length;
     });
 
-    // 🗑️ 旧记录归档进回收站后删除（新记录都写在各表最下面，不影响旧记录的行号）
-    const trashRows = oldRows.map((r) => buildTrashRow_(r.headers, r.values, operatorEmail));
+    // 🗑️ 旧记录先归档进回收站、确定写进去了才删除（新记录都写在各表最下面，不影响旧记录的行号）
+    appendRowsAsText_(getTrashSheet_(), oldRows.map((r) => buildTrashRow_(r.headers, r.values, operatorEmail)));
+    SpreadsheetApp.flush();
     oldRows.forEach((r) => auditRows.push(buildAuditRow_("整批修改(旧)", operatorEmail, r.values, r.headers)));
     const bySheet = new Map();
     oldRows.forEach((r) => {
@@ -1905,7 +1953,6 @@ function updateBatch(timestamp, expectedIds, record) {
       ensureSpareRow_(sheet);
       rows.forEach((rowNumber) => sheet.deleteRow(rowNumber));
     });
-    appendRowsAsText_(getTrashSheet_(), trashRows);
     appendAuditRows_(auditRows);
     return { success: true, removed: oldRows.length, created: created };
   });
@@ -1924,15 +1971,7 @@ function moveBatch(timestamp, expectedList, anchorId, venueCode, useDate) {
 
   return withScriptLock_(() => {
     const allRows = findBatchRows_(timestamp);
-    const expected = new Map((expectedList || []).map((r) => [String(r.ID), r]));
-    const unchanged =
-      allRows.length > 0 &&
-      allRows.length === expected.size &&
-      allRows.every((r) => {
-        const e = expected.get(String(r.obj.ID));
-        return e && RECORD_COMPARE_FIELDS.every((k) => String(r.obj[k] || "") === String(e[k] || ""));
-      });
-    if (!unchanged) throw new Error("⛔ 这一批记录刚刚被其他人修改或删除过，请看清楚最新内容后再操作一次。");
+    if (!isBatchUnchanged_(allRows, expectedList)) throw new Error("⛔ 这一批记录刚刚被其他人修改或删除过，请看清楚最新内容后再操作一次。");
     const anchor = allRows.find((r) => String(r.obj.ID) === String(anchorId));
     if (!anchor) throw new Error("⛔ 找不到这笔记录（可能已经被其他管理员删除）。请重新整理后再操作。");
 
