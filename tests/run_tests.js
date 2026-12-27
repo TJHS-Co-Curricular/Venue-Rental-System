@@ -184,12 +184,62 @@ function freshEnv(opts) {
   const move = (rec, venue, date, exp) => as(ADMIN, () => g.updateRecord(rec.ID, Object.assign({}, base, { venues: [venue], useDate: date }), rec.使用日期.slice(0, 7), exp));
   throws('移动：目标同时段有人借就挡下', () => move(old, 'A102', '2026-12-20', old), /⛔.*冲突/);
   ok('移动：挡下时原本那笔不变', read('2026-12').find(x => x.ID === old.ID).场地 === 'A101');
+  as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['A101'], statusNames: ['维修'], useDate: '2026-12-20', endDate: '' }));
+  as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['A102'], statusNames: ['维修'], useDate: '2027-01-05', endDate: '' }));
+  const statusOf = () => JSON.stringify(as(ADMIN, () => g.readSpecialStatusList()));
+  const statusBefore = statusOf();
   move(old, 'A102', '2027-01-05', old);
+  ok('移动：只移借用，特殊状态留在原地、也不阻挡（维护者定 2026-12-27）', JSON.parse(statusBefore).length === 2 && statusOf() === statusBefore, statusOf());
   const now = read('2027-01').find(x => x.ID === old.ID);
   ok('移动：跨月换场地和日期', now && now.场地 === 'A102' && now.使用日期 === '2027-01-05' && !read('2026-12').some(x => x.ID === old.ID), now);
   ok('移动：活动、单位、时间、填写人、批次不变', ['活动', '单位', '时间', '填写人', '系统时间戳'].every(k => now[k] === old[k]), now);
   ok('移动：旧版本进回收站', ss.getSheetByName('已删除记录(回收站)').rows().length === 1);
   throws('移动：别人刚改过就拒绝', () => move(now, 'A101', '2027-01-06', old), /刚刚被其他人/);
+}
+
+/* ===== 3c. 整批移动（R-BK-24，维护者定 2026-12-27）：日期一起移，场地只换点的那一个 ===== */
+{
+  const env = freshEnv();
+  const { g, as, ss } = env;
+  const read = mk => as(ADMIN, () => g.adminReadMonth(mk));
+  const batchOf = s => as(ADMIN, () => g.readBatch(s));
+  const show = list => list.map(x => x.场地 + ' ' + x.使用日期).sort().join(', ');
+  const mv = (list, a, venue, date) => as(ADMIN, () => g.moveBatch(a.系统时间戳, list, a.ID, venue, date));
+  as(ADMIN, () => g.createRecord({ venues: ['A101', 'A102'], useDate: '2026-12-30', endDate: '2026-12-31', event: '整批活动', unit: '01-测试单位甲', timeStart: '08:00', timeEnd: '10:00', filler: '测试老师' }));
+  const stamp = read('2026-12')[0].系统时间戳;
+  // 其中一笔单独改过时间：移动后要保留
+  const odd = batchOf(stamp).find(x => x.场地 === 'A102' && x.使用日期 === '2026-12-31');
+  as(ADMIN, () => g.updateRecord(odd.ID, { venues: ['A102'], useDate: '2026-12-31', event: '整批活动', unit: '01-测试单位甲', timeStart: '13:00', timeEnd: '14:00', filler: '测试老师' }, '2026-12'));
+  as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['A101'], statusNames: ['维修'], useDate: '2026-12-30', endDate: '' }));
+  const status = () => JSON.stringify(as(ADMIN, () => g.readSpecialStatusList()));
+  const st0 = status(), trash = () => ss.getSheetByName('已删除记录(回收站)').rows().length, t0 = trash();
+
+  let list = batchOf(stamp);
+  const ids = list.map(x => x.ID).sort().join();
+  const at = (v, d) => list.find(x => x.场地 === v && x.使用日期 === d);
+  throws('整批移动：不是管理员不能叫', () => as(NOBODY, () => g.moveBatch(stamp, list, list[0].ID, 'A101', '2027-01-01')), /管理员/);
+  mv(list, at('A101', '2026-12-30'), 'A101', '2026-12-31');
+  list = batchOf(stamp);
+  ok('整批移动：日期全部往后 1 天，可以跨月', show(list) === 'A101 2026-12-31, A101 2027-01-01, A102 2026-12-31, A102 2027-01-01', show(list));
+  ok('整批移动：跨月后旧月份表没有留下重复', read('2026-12').length === 2 && read('2027-01').length === 2);
+  ok('整批移动：每笔的 ID、批次、各自的时间都保留', list.map(x => x.ID).sort().join() === ids && list.find(x => x.ID === odd.ID).时间 === '13:00-14:00' && list.every(x => x.活动 === '整批活动' && x.填写人 === '测试老师'), list);
+  ok('整批移动：旧版本进回收站、特殊状态不动', trash() === t0 + 4 && status() === st0);
+
+  mv(list, at('A101', '2026-12-31'), 'A103', '2026-12-31');
+  list = batchOf(stamp);
+  ok('整批移动：同一天换场地 = 只换点的那个场地', show(list) === 'A102 2026-12-31, A102 2027-01-01, A103 2026-12-31, A103 2027-01-01' && trash() === t0 + 6, show(list));
+
+  as(ADMIN, () => g.createRecord({ venues: ['A103'], useDate: '2027-01-03', endDate: '', event: '别人的活动', unit: '01-测试单位甲', timeStart: '09:00', timeEnd: '11:00', filler: '测试老师' }));
+  const before = show(list);
+  throws('整批移动：任何一笔冲突就挡下', () => mv(list, at('A102', '2026-12-31'), 'A102', '2027-01-02'), /别人的活动.*整批都没有移动/);
+  ok('整批移动：挡下时整批都没动', show(batchOf(stamp)) === before && trash() === t0 + 6);
+  throws('整批移动：移完自己跟自己重叠也挡下', () => mv(list, at('A103', '2027-01-01'), 'A102', '2027-01-20'), /冲突/);
+  as(ADMIN, () => g.batchDeleteRecords([odd.ID], ['2027-01']));
+  throws('整批移动：别人刚删过一笔就拒绝', () => mv(list, at('A103', '2026-12-31'), 'A101', '2026-12-31'), /刚刚被其他人/);
+  list = batchOf(stamp);
+  mv(list, at('A103', '2026-12-31'), 'A101', '2027-01-10');
+  list = batchOf(stamp);
+  ok('整批移动：单独删掉的不会补回来', list.length === 3 && show(list) === 'A101 2027-01-10, A101 2027-01-11, A102 2027-01-10', show(list));
 }
 
 /* ===== 4. 特殊状态：删除不能动到 A 栏定义 ===== */

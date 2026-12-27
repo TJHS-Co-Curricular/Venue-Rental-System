@@ -807,6 +807,10 @@
             <div class="alert alert-warning small py-1 px-2 mb-2 d-none align-items-center justify-content-between gap-2"
               id="moveBar" role="status">
               <span id="moveBarText"></span>
+              <div class="btn-group flex-shrink-0 ms-auto d-none" role="group" aria-label="移动范围" id="moveScope">
+                <button type="button" class="btn btn-outline-primary btn-xs" id="moveOneBtn">只移这一笔</button>
+                <button type="button" class="btn btn-outline-primary btn-xs" id="moveBatchBtn">整批一起移</button>
+              </div>
               <button type="button" class="btn btn-outline-secondary btn-xs flex-shrink-0" id="moveCancelBtn"></button>
             </div>
             <div class="small text-muted mb-2 text-truncate" id="matrixHint"
@@ -2662,7 +2666,7 @@
     // 只改场地和日期，其他内容照旧；选好后可以先换月份再点。
     // 写入用原本的 updateRecord（冲突检查、回收站、操作日志都一样）
     let moveMode = false;
-    let moveItem = null; // 选好要移动的：{ rec: 借用记录, venue: 原本的场地编号 }
+    let moveItem = null; // 选好要移动的：{ rec: 借用记录, venue: 原本的场地编号, batch: 整批一起移？ }
 
     function setMoveMode(on) {
       if (writeInFlight || on === moveMode) return;
@@ -2676,7 +2680,7 @@
     }
 
     function pickMoveItem(rec, venueCode) {
-      moveItem = { rec: rec, venue: venueCode };
+      moveItem = { rec: rec, venue: venueCode, batch: false };
       updateMoveUI();
     }
 
@@ -2689,7 +2693,8 @@
     function handleMoveClick(venueCode, dateIso) {
       if (writeInFlight) return;
       if (moveItem) {
-        moveToCell(venueCode, dateIso);
+        if (moveItem.batch) moveBatchToCell(venueCode, dateIso);
+        else moveToCell(venueCode, dateIso);
         return;
       }
       const recs = matrixRecordIndex.get(dateIso + '|' + venueCode) || [];
@@ -2709,13 +2714,111 @@
       document.getElementById('modeMoveBtn').classList.toggle('active', moveMode);
       document.getElementById('leftCol').inert = moveMode; // 整页只做移动，左边表单先不能用（填到一半的内容会留着）
       document.getElementById('moveCancelBtn').textContent = on ? '重新选' : '退出移动';
+      const batch = on && moveItem.batch;
+      document.getElementById('moveScope').classList.toggle('d-none', !(on && moveItem.rec.系统时间戳));
+      document.getElementById('moveOneBtn').classList.toggle('active', on && !batch);
+      document.getElementById('moveBatchBtn').classList.toggle('active', !!batch);
       document.getElementById('moveBarText').textContent = on ?
-        `📦 ② 请点「${moveItem.rec.活动 || ''}」要移去的格子（现在在 ${moveItem.venue} · ${moveItem.rec.使用日期} · ${recordTimeText(moveItem.rec)}），可以先换月份。` :
-        '📦 移动模式：① 先点要移动的借用，② 再点要移去的格子。';
+        `📦 ② 请点借用${moveLabel(moveItem.rec)}要移去的格子（现在在 ${moveItem.venue} · ${moveItem.rec.使用日期} · ${recordTimeText(moveItem.rec)}），可以先换月份。` +
+        (batch ? '整批的日期一起移，场地只换这一个。' : '') + '特殊状态 🚧 不会跟着移。' :
+        '📦 移动模式：① 先点要移动的借用，② 再点要移去的格子。特殊状态 🚧 不会移动。';
+      // 虚线框：只移一笔 = 那一格；整批 = 这个月里同一批的每一格
+      const src = new Set();
+      if (batch) {
+        matrixRecordIndex.forEach((list, key) => {
+          if (list.some(r => r.系统时间戳 === moveItem.rec.系统时间戳)) src.add(key);
+        });
+      } else if (on) {
+        src.add(moveItem.rec.使用日期 + '|' + moveItem.venue);
+      }
       document.querySelectorAll('#matrixBody td.am-cell').forEach(td => {
-        td.classList.toggle('am-move-src', on && td.dataset.venue === moveItem.venue &&
-          td.dataset.date === moveItem.rec.使用日期);
+        td.classList.toggle('am-move-src', src.has(td.dataset.date + '|' + td.dataset.venue));
       });
+    }
+
+    // 「活动名称」（单位），让人看得出移的是借用，不是特殊状态
+    function moveLabel(rec) {
+      return `「${rec.活动 || ''}」` + (rec.单位 ? `（${rec.单位}）` : '');
+    }
+
+    function setMoveScope(batch) {
+      if (!moveItem || writeInFlight) return;
+      moveItem.batch = batch;
+      updateMoveUI();
+    }
+
+    function shiftIso(iso, days) {
+      const p = iso.split('-').map(Number);
+      return new Date(Date.UTC(p[0], p[1] - 1, p[2] + days)).toISOString().substring(0, 10);
+    }
+
+    // 📦 整批移动（R-BK-24）：先读出整批（可能跨月，超出矩阵这个月）→ 确认 → 后端 moveBatch
+    function moveBatchToCell(venueCode, dateIso) {
+      const item = moveItem;
+      const rec = item.rec;
+      if (venueCode === item.venue && dateIso === rec.使用日期) {
+        clearMoveItem();
+        return;
+      }
+      if (!beginWrite('正在读取这一批记录...')) return;
+      const fail = function (err) {
+        endWrite();
+        const msg = formatOpError(err);
+        alert(msg);
+        if (msg.indexOf('刚刚被其他人') > -1 || msg.indexOf('找不到这笔记录') > -1) {
+          clearMoveItem();
+          refreshAfterWrite();
+        }
+      };
+      google.script.run
+        .withSuccessHandler(function (list) {
+          list = list || [];
+          const now = list.find(r => r.ID === rec.ID);
+          if (!now || now.场地 !== rec.场地 || now.使用日期 !== rec.使用日期) {
+            fail(new Error('⛔ 这一批记录刚刚被其他人修改或删除过，请看清楚最新内容后再操作一次。'));
+            return;
+          }
+          endWrite();
+          const offset = Math.round((Date.parse(dateIso) - Date.parse(rec.使用日期)) / 86400000);
+          const changeVenue = venueCode !== item.venue;
+          const codeOf = raw => {
+            const v = venueOptions.find(x => x.code === raw || x.name === raw);
+            return v ? v.code : raw;
+          };
+          const sameVenue = list.filter(r => codeOf(r.场地) === item.venue);
+          const moving = offset !== 0 ? list : sameVenue;
+          const dates = moving.map(r => r.使用日期).sort();
+          const span = n => {
+            const a = shiftIso(dates[0], n), b = shiftIso(dates[dates.length - 1], n);
+            return a === b ? a : `${a} 至 ${b}`;
+          };
+          const names = Array.from(new Set(moving.map(r => r.活动 || '')));
+          const otherVenues = Array.from(new Set(list.map(r => codeOf(r.场地)))).filter(v => v !== item.venue);
+          const lines = [
+            `确定要整批移动借用${names.length > 1 ? names.map(n => `「${n}」`).join('') : moveLabel(rec)}吗？`,
+            '',
+            `这一批共 ${list.length} 笔，会移动 ${moving.length} 笔：`,
+            `日期：${span(0)}${offset === 0 ? '（不变）' : ` → ${span(offset)}（全部${offset > 0 ? '往后' : '往前'} ${Math.abs(offset)} 天）`}`,
+            `场地：${item.venue}${changeVenue ? ` → ${venueCode}（${sameVenue.length} 笔）` : '（不变）'}`
+          ];
+          if (otherVenues.length > 0) {
+            lines.push(`其他场地 ${otherVenues.join('、')}：${offset === 0 ? '不移动' : '场地不变，只换日期'}`);
+          }
+          lines.push('', '各笔的时间不变；特殊状态 🚧 不会跟着移。', '有任何一笔时间冲突，整批都不会移动。');
+          if (!confirm(lines.join('\n'))) return;
+          if (!beginWrite('正在整批移动...')) return;
+          google.script.run
+            .withSuccessHandler(function (res) {
+              endWrite();
+              clearMoveItem();
+              showToast(`✅ 已整批移动 ${res.moved} 笔`);
+              refreshAfterWrite();
+            })
+            .withFailureHandler(fail)
+            .moveBatch(rec.系统时间戳, list, rec.ID, venueCode, dateIso);
+        })
+        .withFailureHandler(fail)
+        .readBatch(rec.系统时间戳);
     }
 
     function moveToCell(venueCode, dateIso) {
@@ -2727,11 +2830,12 @@
       }
       const key = dateIso + '|' + venueCode;
       const lines = [
-        `确定要移动「${rec.活动 || ''}」吗？`,
+        `确定要移动借用${moveLabel(rec)}吗？`,
         '',
         `场地：${moveItem.venue}${venueCode === moveItem.venue ? '（不变）' : ' → ' + venueCode}`,
         `日期：${rec.使用日期}${dateIso === rec.使用日期 ? '（不变）' : ' → ' + dateIso}`,
-        `时间：${recordTimeText(rec)}（不变）`
+        `时间：${recordTimeText(rec)}（不变）`,
+        '特殊状态 🚧 不会跟着移。'
       ];
       const others = (matrixRecordIndex.get(key) || []).filter(r => r.ID !== rec.ID);
       if (others.length > 0) {
@@ -2775,6 +2879,8 @@
         .updateRecord(rec.ID, record, recordMonthKey(rec), rec);
     }
 
+    document.getElementById('moveOneBtn').addEventListener('click', () => setMoveScope(false));
+    document.getElementById('moveBatchBtn').addEventListener('click', () => setMoveScope(true));
     document.getElementById('moveCancelBtn').addEventListener('click', function () {
       if (moveItem) clearMoveItem();
       else setMoveMode(false);

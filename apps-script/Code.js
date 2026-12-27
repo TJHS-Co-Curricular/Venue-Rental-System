@@ -1911,6 +1911,130 @@ function updateBatch(timestamp, expectedIds, record) {
   });
 }
 
+// 📦 整批移动（R-BK-24，维护者定 2026-12-27）：把整批里的一笔（anchorId）移到 venueCode / useDate，
+// 其他笔跟着移：日期整批往前 / 往后移相同天数；场地只换 anchor 原本的那一个，其他场地不变。
+// - 每一笔各自的 ID、活动、单位、时间、填写人、系统时间戳都保留（跟 updateBatch 的「照表单重新产生」不同）
+// - expectedList 是网页刚用 readBatch 读到的整批，有人改过 / 删过就拒绝
+// - 任何一笔冲突就整批不写；先写新的再删旧的（中途失败最多多出重复，不会丢资料）
+function moveBatch(timestamp, expectedList, anchorId, venueCode, useDate) {
+  const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
+  const newVenue = String(venueCode || "").trim();
+  if (!newVenue) throw new Error("⛔ 请选择要移去的场地。");
+  const targetDate = parseIsoDate_(useDate, "使用日期");
+
+  return withScriptLock_(() => {
+    const allRows = findBatchRows_(timestamp);
+    const expected = new Map((expectedList || []).map((r) => [String(r.ID), r]));
+    const unchanged =
+      allRows.length > 0 &&
+      allRows.length === expected.size &&
+      allRows.every((r) => {
+        const e = expected.get(String(r.obj.ID));
+        return e && RECORD_COMPARE_FIELDS.every((k) => String(r.obj[k] || "") === String(e[k] || ""));
+      });
+    if (!unchanged) throw new Error("⛔ 这一批记录刚刚被其他人修改或删除过，请看清楚最新内容后再操作一次。");
+    const anchor = allRows.find((r) => String(r.obj.ID) === String(anchorId));
+    if (!anchor) throw new Error("⛔ 找不到这笔记录（可能已经被其他管理员删除）。请重新整理后再操作。");
+
+    // 旧资料的「场地」可能存名称，先对回编号再比
+    const codeOf = new Map();
+    getVenuesFromSheet_().forEach((v) => {
+      codeOf.set(v.code, v.code);
+      if (v.name && !codeOf.has(v.name)) codeOf.set(v.name, v.code);
+    });
+    const venueOf = (r) => {
+      const raw = String(r.obj["场地"] || "").trim();
+      return codeOf.get(raw) || raw;
+    };
+    const oldVenue = venueOf(anchor);
+    // 用「第几天」相减，不受夏令时间影响
+    const dayNo = (d) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+    const offset = dayNo(targetDate) - dayNo(parseIsoDate_(anchor.obj["使用日期"], "原本的使用日期"));
+    if (offset === 0 && newVenue === oldVenue) throw new Error("⛔ 场地和日期都没有改变。");
+
+    // 日期不变时只有同场地的那几笔要动，其他笔完全不碰
+    const moving = allRows.filter((r) => offset !== 0 || venueOf(r) === oldVenue);
+    assertWithinSubmitLimit_(moving.length);
+    const movingIds = new Set(moving.map((r) => String(r.obj.ID)));
+
+    // 🚧 冲突检查：跟别人的借用（排除这次要移的）、以及移完后这一批自己互相重叠
+    const indexes = new Map();
+    const taken = new Map();
+    const plan = moving.map((r) => {
+      const range = getRowTimeRangeMinutes_(r.headers, r.values);
+      if (!range) {
+        throw new Error(`⛔ 【${venueOf(r)}】${formatDateStr_(r.obj["使用日期"])} 那一笔的时间格式不正确，请先用「编辑这一笔」改好时间再移动。`);
+      }
+      const d = parseIsoDate_(r.obj["使用日期"], "使用日期");
+      const date = Utilities.formatDate(
+        new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset),
+        Session.getScriptTimeZone(),
+        "yyyy-MM-dd",
+      );
+      const venue = venueOf(r) === oldVenue ? newVenue : venueOf(r);
+      const month = date.substring(0, 7);
+      if (!indexes.has(month)) indexes.set(month, buildMonthConflictIndex_(month));
+      const conflict =
+        findConflictInIndex_(indexes.get(month), venue, date, range, movingIds) ||
+        findConflictInIndex_(taken, venue, date, range, null);
+      if (conflict) throw new Error(conflictMessage_(venue, date, conflict, true) + "整批都没有移动。");
+      const key = venue + "|" + date;
+      if (!taken.has(key)) taken.set(key, []);
+      taken.get(key).push({
+        id: String(r.obj.ID),
+        event: r.obj["活动"],
+        start: range.start,
+        end: range.end,
+        display: formatRowTimeDisplay_(r.headers, r.values),
+      });
+      return { old: r, venue: venue, date: date, month: month };
+    });
+
+    // ✅ 先归档旧版本，再把新的写在各月份表最下面，最后删掉旧的那几行
+    appendRowsAsText_(getTrashSheet_(), plan.map((p) => buildTrashRow_(p.old.headers, p.old.values, operatorEmail)));
+    const fillDate = formatDateStr_(todayIso_());
+    const auditRows = [];
+    const byMonth = new Map();
+    plan.forEach((p) => {
+      if (!byMonth.has(p.month)) byMonth.set(p.month, []);
+      byMonth.get(p.month).push(p);
+    });
+    byMonth.forEach((list, month) => {
+      const sheet = getSheetForDate_(month + "-01");
+      const headers = getSheetHeaders_(sheet);
+      const rows = list.map((p) => {
+        const o = p.old.obj;
+        const legacy = legacyTimeStringToStartEnd_(o["时间"]); // 还没迁移的旧月份表只有单一「时间」栏
+        return recordToSheetRow_(
+          headers,
+          Object.assign({}, o, {
+            场地: p.venue,
+            "时间(开始)": o["时间(开始)"] || legacy.start,
+            "时间(结束)": o["时间(结束)"] || legacy.end,
+            填写日期: fillDate,
+            使用日期: formatDateStr_(p.date),
+          }),
+        );
+      });
+      appendRowsAsText_(sheet, rows);
+      rows.forEach((row) => auditRows.push(buildAuditRow_("整批移动", operatorEmail, row, headers)));
+    });
+    const bySheet = new Map();
+    moving.forEach((r) => {
+      const name = r.sheet.getName();
+      if (!bySheet.has(name)) bySheet.set(name, { sheet: r.sheet, rows: [] });
+      bySheet.get(name).rows.push(r.rowNumber);
+      auditRows.push(buildAuditRow_("整批移动(旧)", operatorEmail, r.values, r.headers));
+    });
+    bySheet.forEach(({ sheet, rows }) => {
+      ensureSpareRow_(sheet);
+      rows.sort((a, b) => b - a).forEach((rowNumber) => sheet.deleteRow(rowNumber));
+    });
+    appendAuditRows_(auditRows);
+    return { success: true, moved: moving.length };
+  });
+}
+
 function getSheetForDate_(dateString) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const monthKey = String(dateString).substring(0, 7);
