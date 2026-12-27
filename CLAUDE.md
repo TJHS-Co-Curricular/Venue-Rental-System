@@ -93,8 +93,8 @@ node push.js "这次改了什么"           # 小版本 +1；--minor / --major /
 |---|---|---|
 | 页面路由 | `doGet()`：`PUBLIC_PAGES`（`view`/`table`/`tv`）直接回传；**其他任何 page 值**一律当管理端，先过 `checkAdminWhitelist_()` | `doGet` |
 | 公开资料（唯一出口） | `getPublicData(kind, …)`：`PUBLIC_DATA_KINDS` 白名单；只回传 `PUBLIC_RECORD_FIELDS` 的栏位，「填写人」经 `publicFiller_` 拿掉 email；月份 / 日期先检查格式，区间 ≤ 120 天 | `getPublicData` |
-| 公开但无害 | 不写入、不泄漏管理资讯 | `getWebAppUrl`（只回传网址）、`requireAdminAccess`（旧名字，转叫 `requireAdmin_()`）、`getTvBoardWeekData`（**过渡用**，转给 `getPublicData('tvWeek')`，给部署时还开着的旧电视看板；1.0.0 之后的下一个版本移除） |
-| 管理员 | 头 3 行 `requireAdmin_()`；会写入的整个包在 `withScriptLock_()` | `adminReadMonth`、`readBatch`、`readRecordsForAdmin`、`readSpecialStatusList`、`createRecord`、`updateRecord`、`updateBatch`、`moveBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`saveAnnouncementContent`、`getSystemSettings`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`saveCentralPermUrl`（另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者） |
+| 公开但无害 | 不写入、不泄漏管理资讯 | `getWebAppUrl`（只回传网址）、`getTvBoardWeekData`（**过渡用**，转给 `getPublicData('tvWeek')`，给部署时还开着的旧电视看板；1.0.0 之后的下一个版本移除） |
+| 管理员 | 头 3 行 `requireAdmin_()`；会写入的整个包在 `withScriptLock_()` | `adminReadMonth`、`readBatch`、`readSpecialStatusList`、`createRecord`、`updateRecord`、`updateBatch`、`moveBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`getSystemSettings`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`saveCentralPermUrl`（另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者） |
 | 拥有者维护 | 头 3 行 `requireOwner_()`（只有拥有者本人在编辑器运行才成立） | `protectAllSheets`、`migrateAllSheetsToSplitTimeSchema`、`fixTimeColumnFormatting`、`clearConfigCache`、`cleanupOldBookingMonthSheets`、`installMonthlyCleanupTrigger`、`uninstallMonthlyCleanupTrigger` |
 | 定时触发器入口 | `isGenuineTriggerEvent_(e, 名称)` 比对 `e.triggerUid`，否则退回 `requireOwner_()`。**函数名不能改** | `cleanupOldTrashAndAuditLogs` |
 | 试算表菜单 | 第一行 `requireAdmin_()`；以**按的人**的身份执行，`requireOwner_()` 在菜单里挡不住其他编辑者，所以拥有者维护函数**不放进菜单** | `onOpen`、`menuExportYearMatrix`、`menuOpenPages`、`menuClearConfigCache` |

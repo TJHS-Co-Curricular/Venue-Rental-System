@@ -49,9 +49,8 @@ function freshEnv(opts) {
     'getPublicData',                                     // 公开资料的唯一出口（白名单，Public.js）
     'getTvBoardWeekData',                                // 过渡：旧的电视看板网页叫这个，转给 getPublicData
     'getWebAppUrl',                                      // 只回传网址（电视看板重新载入前检查网络）
-    'requireAdminAccess',                                // 旧名字，只是转叫 requireAdmin_()
   ];
-  const GUARD = /require(Admin|User|Owner)_\(|requireAdminAccess\(/;
+  const GUARD = /require(Admin|User|Owner)_\(/;
   const bad = [];
   for (const f of codeFiles) {
     const s = read(f);
@@ -128,7 +127,7 @@ function freshEnv(opts) {
   throws('权限：没登记的人不能新增借用', () => as(NOBODY, () => g.createRecord({ venues: ['A101'], useDate: '2026-12-20', event: 'x', unit: 'y', timeStart: '08:00', timeEnd: '09:00' })), /权限不足/);
   throws('权限：没登录也不能删', () => as('', () => g.batchDeleteRecords(['ID_x'])), /权限不足/);
   throws('权限：维护函数只有拥有者', () => as(ADMIN, () => g.clearConfigCache()), /拥有者/);
-  ok('权限：拥有者永远是管理员', as(OWNER, () => g.requireAdminAccess()) === OWNER);
+  ok('权限：拥有者永远是管理员', as(OWNER, () => g.requireAdmin_()) === OWNER);
   throws('权限：管理员名单只有拥有者能改', () => as(ADMIN, () => g.saveSystemSettingsSection('admins', [], 'x')), /拥有者/);
 }
 
@@ -308,6 +307,14 @@ function freshEnv(opts) {
   ok('特殊状态：清单 4 笔，日期是文字', list.length === 4 && list[0].date === '2026-12-02', list[0]);
   as(ADMIN, () => g.deleteSpecialStatusEntries([list[0].id, list[1].id]));
   ok('特殊状态：删掉 2 笔剩 2 笔', as(ADMIN, () => g.readSpecialStatusList()).length === 2);
+  // 管理端只载入矩阵那个月（维护者提出 2026-12-27）
+  as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['A101'], statusNames: ['维修'], useDate: '2026-12-31', endDate: '2027-01-01' }));
+  const inMonth = m => as(ADMIN, () => g.readSpecialStatusList(m)).map(x => x.date);
+  ok('特殊状态：给月份只回传那个月', inMonth('2027-01').join() === '2027-01-01' && inMonth('2026-12').length === 3 && inMonth('2026-12').every(d => d.startsWith('2026-12')), [inMonth('2027-01'), inMonth('2026-12')]);
+  ok('特殊状态：没有资料的月份是空清单', inMonth('2027-02').length === 0);
+  ok('特殊状态：不给月份回传全部（旧网页）', inMonth().length === 4);
+  throws('特殊状态：月份格式不对要报错', () => inMonth('2026-13'), /月份格式不对/);
+  throws('权限：给月份也只给管理员', () => as(NOBODY, () => g.readSpecialStatusList('2026-12')), /权限不足/);
   throws('权限：特殊状态清单（含 email）只给管理员', () => as(NOBODY, () => g.readSpecialStatusList()), /权限不足/);
   ok('特殊状态：A 栏定义没有被删', JSON.stringify(aCol()) === JSON.stringify(before), [before, aCol()]);
   const types = g.getSpecialStatusesFromSheet_();

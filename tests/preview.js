@@ -70,7 +70,7 @@ const MOCK = `<script>
         if (k === 'rangeStatus') return D.rangeStatus.filter(function (r) { return inRange(r.date, args[1], args[2]); });
         return D[k];
       case 'adminReadMonth': return D.adminMonth.filter(function (r) { return r.使用日期.slice(0, 7) === args[0]; });
-      case 'readSpecialStatusList': return D.statusList;
+      case 'readSpecialStatusList': return D.statusList.filter(function (r) { return !args[0] || r.date.slice(0, 7) === args[0]; });
       case 'getSystemSettings': return D.settings;
       case 'getWebAppUrl': return 'https://script.google.com/a/macros/test.tjhs/s/PREVIEW/exec';
       default: return { success: true, count: 0 };

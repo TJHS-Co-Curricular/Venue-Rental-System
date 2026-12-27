@@ -159,6 +159,8 @@
     @media (min-width: 1600px) {
       #matrixCard {
         --am-c1: 210px;
+        /* 很宽的屏幕（2560）也不把格子拉得太长：31 天时每天约 44px（维护者提出 2026-12-27） */
+        max-width: calc(var(--am-c1) + 31 * 44px + 20px);
       }
     }
 
@@ -799,7 +801,7 @@
               <input type="search" id="matrixSearchInput" class="form-control form-control-sm" style="width:120px;"
                 placeholder="场地关键字" oninput="renderAdminMatrix()">
               <button type="button" class="btn btn-outline-light btn-sm" title="重新读取这个月"
-                onclick="loadMatrixMonth()">🔄</button>
+                onclick="reloadMatrixMonth()">🔄</button>
             </div>
           </div>
           <div class="card-body p-2">
@@ -1198,34 +1200,67 @@
         .createSpecialStatusEntries(payload);
     }
 
+    // 只读矩阵正在看的那个月；换月份、写入后都会重新读
     function loadSpecialStatusList() {
+      const monthKey = matrixMonth;
+      const mySeq = ++specialStatusRequestSeq; // 回应回来前又换了月份，旧回应直接丢掉
+      if (specialStatusMonth !== monthKey) {
+        // 换了月份：先拿掉上个月的清单，免得看错、勾错
+        specialStatusMonth = monthKey;
+        specialStatusAll = [];
+        document.getElementById('specialStatusCountNotice').innerText = `${specialStatusMonthText()} 读取中...`;
+        setSpecialStatusTableMessage('读取中...', 'text-muted');
+      }
+      specialStatusState = 'loading';
+      updateMatrixNote();
       google.script.run
         .withSuccessHandler(function (list) {
+          if (mySeq !== specialStatusRequestSeq) return;
           specialStatusAll = list || [];
+          specialStatusState = '';
+          // 之前（可能是别的月份）留下的读取失败提醒，读到了就收起来
+          if (document.getElementById('pageErrorText').textContent.startsWith('⚠️ 特殊状态读取失败')) hidePageError();
+          updateMatrixNote();
           renderSpecialStatusTable(specialStatusAll);
           if (matrixLoaded) renderAdminMatrix();
         })
         .withFailureHandler(function (err) {
-          // 保留上一次读到的清单，不能显示成「没有状态」
+          if (mySeq !== specialStatusRequestSeq) return;
+          specialStatusState = 'failed';
+          updateMatrixNote();
+          // 保留这个月上一次读到的清单，不能显示成「没有状态」
           if (specialStatusAll.length === 0) {
-            document.getElementById('specialStatusCountNotice').innerText = '读取失败';
-            document.getElementById('specialStatusTableBody').innerHTML =
-              '<tr><td colspan="4" class="text-danger text-center py-3">特殊状态读取失败</td></tr>';
+            document.getElementById('specialStatusCountNotice').innerText = `${specialStatusMonthText()} 读取失败`;
+            setSpecialStatusTableMessage('特殊状态读取失败', 'text-danger');
           }
           showPageError('⚠️ 特殊状态读取失败，矩阵上的 🚧 可能不完整：' + (err && err.message ? err.message : err), loadSpecialStatusList);
         })
-        .readSpecialStatusList();
+        .readSpecialStatusList(monthKey);
+    }
+
+    function specialStatusMonthText() {
+      const [y, m] = specialStatusMonth.split('-').map(Number);
+      return `${y}年${m}月`;
+    }
+
+    // 清单里没有资料可以列时，显示一行文字（并清掉之前的勾选）
+    function setSpecialStatusTableMessage(text, cls) {
+      const all = document.getElementById('selectAllSpecialStatusCheckbox');
+      all.checked = false;
+      all.indeterminate = false;
+      document.getElementById('specialStatusTableBody').innerHTML =
+        `<tr><td colspan="4" class="${cls} text-center py-3">${text}</td></tr>`;
+      updateBatchCancelSpecialStatusButtonState();
     }
 
     function renderSpecialStatusTable(list) {
       const tbody = document.getElementById('specialStatusTableBody');
-      document.getElementById('specialStatusCountNotice').innerText = `共 ${list.length} 笔`;
+      document.getElementById('specialStatusCountNotice').innerText = `${specialStatusMonthText()} 共 ${list.length} 笔`;
       // 🆕 重新渲染清单时，之前打勾的批量选择也一并清空重来，避免残留已经不存在的行
       document.getElementById('selectAllSpecialStatusCheckbox').checked = false;
       document.getElementById('selectAllSpecialStatusCheckbox').indeterminate = false;
       if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="text-muted text-center py-3">目前没有任何特殊状态标记</td></tr>';
-        updateBatchCancelSpecialStatusButtonState();
+        setSpecialStatusTableMessage('这个月没有特殊状态标记', 'text-muted');
         return;
       }
       // 🛡️ 用 addEventListener 绑定按钮，不把表格里的资料拼进 onclick="...('xxx')" 字符串里
@@ -1953,8 +1988,8 @@
     // - 点空格子：左边表单带入这个场地和日期（活动/单位/时间保留上次填的，方便连续登记）
     // - 点有记录的格子：弹出明细，可以修改 / 整批修改 / 删除 / 取消特殊状态
     // - 按住拖动：选一个长方形（几个场地 × 连续几天），带入表单的场地和开始/结束日期
-    // 资料：这个月的借用记录另外用 readRecordsForMonth 读（不受「资料范围」影响）；
-    // 特殊状态用管理端本来就有的 readSpecialStatusList。写入一律走表单原本的流程，后端不变。
+    // 资料：这个月的借用记录用 adminReadMonth 读；
+    // 特殊状态用 readSpecialStatusList，同样只读这个月。写入一律走表单原本的流程，后端不变。
     // ==========================================
     let matrixMonth = localTodayIso().substring(0, 7);
     let matrixRecords = [];
@@ -1964,7 +1999,10 @@
     let matrixRecordIndex = new Map(); // "yyyy-MM-dd|场地编号" → 借用记录数组
     let matrixStatusIndex = new Map(); // "yyyy-MM-dd|场地编号" → 特殊状态数组
     let matrixVenues = []; // 目前矩阵显示的场地（筛选后、按《系统设定》顺序），拖选按这个顺序算范围
-    let specialStatusAll = []; // readSpecialStatusList 的结果（含 id，取消状态要用）
+    let specialStatusAll = []; // readSpecialStatusList(月份) 的结果：只有 specialStatusMonth 那个月（含 id，取消状态要用）
+    let specialStatusMonth = ''; // specialStatusAll 是哪个月的
+    let specialStatusState = ''; // '' 已读好 / 'loading' / 'failed'
+    let specialStatusRequestSeq = 0;
     let unitColorMap = new Map();
     let holidaySettings = [];
     let matrixDrag = null; // 拖选中：{ r0, d0, r1, d1, startCell }
@@ -2086,7 +2124,7 @@
       cells.forEach(td => td.classList.remove('am-hit'));
       if (!q) {
         table.classList.remove('am-searching');
-        if (matrixLoaded && !matrixLoadError) setMatrixNote(`这个月 ${matrixRecords.length} 条借用`);
+        if (matrixLoaded && !matrixLoadError) updateMatrixNote();
         return;
       }
       table.classList.add('am-searching');
@@ -2158,12 +2196,26 @@
       const [y, m] = matrixMonth.split('-').map(Number);
       const d = new Date(y, m - 1 + delta, 1);
       matrixMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-      loadMatrixMonth();
+      reloadMatrixMonth();
     }
 
     function goMatrixThisMonth() {
       matrixMonth = localTodayIso().substring(0, 7);
+      reloadMatrixMonth();
+    }
+
+    // 换月份、按 🔄：借用和特殊状态一起重新读
+    function reloadMatrixMonth() {
       loadMatrixMonth();
+      loadSpecialStatusList();
+    }
+
+    // 借用读好后才写笔数；🚧 还没读到时要讲明，免得以为这个月没有特殊状态
+    let matrixNoteReady = false;
+    function updateMatrixNote() {
+      if (!matrixNoteReady) return;
+      const extra = { loading: '，🚧 特殊状态读取中...', failed: '，⚠️ 特殊状态读取失败' }[specialStatusState] || '';
+      setMatrixNote(`这个月 ${matrixRecords.length} 条借用${extra}`);
     }
 
     // silent = 写入后的背景刷新：不清空画面，读取中照样可以看
@@ -2171,6 +2223,7 @@
       const monthKey = matrixMonth;
       const mySeq = ++matrixRequestSeq; // 回应回来前又换了月份，旧回应直接丢掉
       updateMatrixMonthLabel();
+      matrixNoteReady = false;
       setMatrixNote('读取中...');
       if (!silent) {
         document.getElementById('matrixHead').innerHTML = '';
@@ -2183,7 +2236,8 @@
           matrixRecords = records || [];
           matrixLoaded = true;
           matrixLoadError = '';
-          setMatrixNote(`这个月 ${matrixRecords.length} 条借用`);
+          matrixNoteReady = true;
+          updateMatrixNote();
           renderAdminMatrix();
         })
         .withFailureHandler(function (err) {
@@ -2420,7 +2474,7 @@
 
     // ===== 🗑️ 删除蓝框范围（2026-12-02）=====
     // 借用分页：删除蓝框里的借用记录（只算矩阵正在看的这个月，其他月份看不到就不删）；
-    // 特殊状态分页：取消蓝框里的特殊状态（特殊状态清单是全部月份，所以不受月份限制）。
+    // 特殊状态分页：取消蓝框里的特殊状态，同样只算矩阵正在看的这个月。
     // 正在编辑记录时不出现（那时蓝框是正在修改的记录，不是选取范围）
     const RANGE_DELETE_LIMIT = 500; // 一次删太多会超过 Apps Script 6 分钟的执行时间
 
@@ -2437,15 +2491,12 @@
       if (end < start) return null;
       const recurOn = document.getElementById('recurModeCheckbox').checked && recurSelectedWeekdays.size > 0;
       const isStatus = formMode === 'status';
-      let outside = false;
       let from = start, to = end;
-      if (!isStatus) {
-        const mStart = matrixMonth + '-01';
-        const mEnd = matrixMonth + '-31';
-        outside = from < mStart || to > mEnd;
-        if (from < mStart) from = mStart;
-        if (to > mEnd) to = mEnd;
-      }
+      const mStart = matrixMonth + '-01';
+      const mEnd = matrixMonth + '-31';
+      const outside = from < mStart || to > mEnd;
+      if (from < mStart) from = mStart;
+      if (to > mEnd) to = mEnd;
       const inRange = (venue, date) => !!date && globalSelectedVenues.has(String(venue || '').trim()) &&
         date >= from && date <= to && (!recurOn || recurSelectedWeekdays.has(isoDow(date)));
       const items = isStatus

@@ -194,12 +194,6 @@ function requireAdmin_() {
   return email;
 }
 
-// 旧名字（2026-12-15 以前叫这个）：只回传访问者自己的 email，不是管理员就报错，浏览器叫到也无害。
-// 程序里一律用 requireAdmin_()。
-function requireAdminAccess() {
-  return requireAdmin_();
-}
-
 // 🔐 只有脚本拥有者本人（在 Apps Script 编辑器里手动运行）才能执行的维护函数用这个检查。
 // 网页应用是"以部署者身份执行"，所以 getEffectiveUser() 永远是拥有者；只有拥有者
 // 本人操作时，getActiveUser() 才会跟它是同一个人。
@@ -738,8 +732,10 @@ function readSpecialStatusForMonth_(monthKey) {
 
 // 管理端用：列出所有特殊状态标记记录（不分月份，本来量就不大），按日期新到旧排序，
 // 给 Admin.html 一个简单的清单可以查看/删除已经不需要的标记（例如维修完了要取消状态）
-function readSpecialStatusList() {
+// monthKey（yyyy-MM）有给就只回传那个月（管理端矩阵用）；没给 = 全部（部署时还开着的旧网页会这样叫）
+function readSpecialStatusList(monthKey) {
   requireAdmin_(); // 回传填写人（含 email），只给管理员
+  const month = monthKey ? publicMonth_(monthKey) : "";
   try {
     const sheet = getOrCreateSpecialStatusSheet_();
     const data = readSpecialStatusRecordBlock_(sheet).data;
@@ -754,12 +750,14 @@ function readSpecialStatusList() {
     for (let i = 0; i < data.length; i++) {
       const id = String(data[i][idIdx] || "").trim();
       if (!id) continue;
+      const date = normalizeDateToISO_(data[i][dateIdx]);
+      if (month && String(date || "").substring(0, 7) !== month) continue;
       list.push({
         id: id,
         venueCode: String(data[i][venueIdx] || "").trim(),
         venueName: String(data[i][venueNameIdx] || "").trim(),
         status: String(data[i][statusIdx] || "").trim(),
-        date: normalizeDateToISO_(data[i][dateIdx]),
+        date: date,
         filler: fillerLabel(data[i][fillerIdx]),
       });
     }
@@ -810,7 +808,7 @@ function deleteSpecialStatusEntries(ids) {
   });
 }
 
-// 特殊状态 / 公告栏用的简化版操作日志（跟 logAudit_() 共用同一张《操作日志》表，但栏位形状对不上
+// 特殊状态、系统设定等用的简化版操作日志（跟 logAudit_() 共用同一张《操作日志》表，但栏位形状对不上
 // 一般借用记录的 HEADERS，所以摘要文字直接放进"活动"那一栏，其余栏位留空）
 function logSpecialStatusAudit_(actionType, operatorEmail, summaryText, dateText) {
   try {
@@ -1103,45 +1101,6 @@ function isRecordSheetName_(sheetName) {
     sheetName === SPECIAL_STATUS_SHEET_NAME ||
     sheetName === ANNOUNCEMENT_SHEET_NAME
   );
-}
-
-// 管理端"资料范围"选项 → 最早要读的月份（"yyyy-MM"）。null 代表全部。
-const ADMIN_RANGE_MONTHS_BACK = { recent: 3, year: 12, all: null };
-
-// ⚡ 管理端借用记录列表：以前每次打开都把系统里所有月份的记录全部读出来，年份越多越慢。
-// 现在预设只读"3 个月前的那个月"到未来所有月份（rangeKey = "recent"），想查更早的记录
-// 可以在管理端切换成"最近 12 个月"或"全部"。
-function readRecordsForAdmin(rangeKey) {
-  requireAdmin_();
-  const monthsBack = Object.prototype.hasOwnProperty.call(ADMIN_RANGE_MONTHS_BACK, rangeKey)
-    ? ADMIN_RANGE_MONTHS_BACK[rangeKey]
-    : ADMIN_RANGE_MONTHS_BACK.recent;
-  let minMonthKey = null;
-  if (monthsBack !== null) {
-    const now = new Date();
-    const cutoff = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1);
-    minMonthKey = Utilities.formatDate(cutoff, Session.getScriptTimeZone(), "yyyy-MM");
-  }
-  const allRecords = [];
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  ss.getSheets().forEach((sheet) => {
-    if (sheet.getType() !== SpreadsheetApp.SheetType.GRID) return;
-    const sheetName = sheet.getName();
-    if (!isRecordSheetName_(sheetName)) return;
-    if (minMonthKey) {
-      // 只读名字是 yyyy-MM 且不早于界线的月份表
-      if (!/^\d{4}-\d{2}$/.test(sheetName) || sheetName < minMonthKey) return;
-    }
-    const data = sheet.getDataRange().getValues();
-    if (data.length <= 1) return;
-    const headers = data[0];
-    if (!headers || headers[0] !== "ID") return;
-    for (let i = 1; i < data.length; i++) {
-      if (!String(data[i][0] || "").trim()) continue;
-      allRecords.push(rowToRecordObj_(headers, data[i]));
-    }
-  });
-  return allRecords;
 }
 
 // ⚡ 性能优化：Table.html 矩阵总表一次只看一个月，没必要每次都拉全部历史月份的数据。
@@ -2267,147 +2226,11 @@ function fixTimeColumnFormattingLocked_() {
   return summary;
 }
 
-// ====================================================================
-// 📢 Table.html 矩阵总表右侧公告栏：读取《公告栏》工作表 A2 格的 Markdown 内容
-// ====================================================================
-// ⚠️ 这里原本是读取一份指定的 Google 文档（DocumentApp.openById），后来发现
-// Google 会不定期自动撤销这类第三方文档访问的授权（尤其是学校/企业 Workspace
-// 账号，管理员那边的安全策略定期重新检查/收回授权是常见现象），导致公告栏三不五时
-// 就跳出「您没有调用 DocumentApp.openById 的权限」，要手动重新跑一次授权才能修好，
-// 很不稳定。索性改成直接读同一个 Google Sheets 项目里的一张《公告栏》工作表——
-// 反正 SpreadsheetApp 本来就是这个项目最基本、最不会被单独收回的权限，不会再有
-// 这种权限时不时被撤销的问题。
-//
-// v4（这一版，CLAUDE.md 里的版本编号）：A2 存的从"直接手打 HTML"改成 **Markdown 语法**（# 标题、**粗体**、
-// - 条列、[文字](链接) 之类），后端完全不处理转换——Markdown → HTML 的转换挪到
-// 前端做（Table.html/Admin.html 都用同一个 CDN 载入的 marked.js），后端这里只是
-// 单纯存/取一段文字，跟内容到底是 Markdown 还是别的格式无关。
-//
-// 用法：管理员想改公告，最方便是用管理端页面最下方的「📢 矩阵总表公告栏」编辑区
-// （见 Admin.html 的 saveAnnouncementContent()），也可以不透过管理端，直接打开
-// 这份 Google Sheets、切到《公告栏》这张工作表，把 Markdown 内容整个贴在 A2 那
-// 一格（第一次使用时系统会自动建立这张工作表并放一段范例）。矩阵总表每次打开、
-// 以及开着的分页每 5 分钟都会自动重新读一次 A2 的最新内容，不用碰任何代码、
-// 也不用重新部署。
-//
-// ⚠️ 虽然主要是 Markdown 语法，但 A2 内容最终还是会交给前端的 marked.js 转成 HTML
-// 再塞进网页——marked.js 预设允许内文直接夹带原生 HTML 标签（例如想要的颜色/样式
-// Markdown 本身表达不出来时，可以直接写 `<span style="color:...">文字</span>`），
-// 所以效果上跟"信任的 HTML"是同一回事，只是常见情况（标题/粗体/条列/链接）现在
-// 用 Markdown 语法写更省事。这张工作表本来就只有拿得到这份 Google Sheets 编辑权限
-// 的人（也就是本来就信任的管理员）才能改，风险跟他们能编辑《系统设定》表的单位
-// 颜色是同一个等级。
+// 《公告栏》工作表：网页已经不用（维护者定 2026-11-28），旧分页留着；这个名字只用来认出它不是月份表
 const ANNOUNCEMENT_SHEET_NAME = "公告栏";
-const ANNOUNCEMENT_CONTENT_ROW = 2;
-const ANNOUNCEMENT_CONTENT_COL = 1; // A2：实际要显示的 Markdown 内容
-const ANNOUNCEMENT_UPDATED_ROW = 2;
-const ANNOUNCEMENT_UPDATED_COL = 2; // B2：最后更新时间，由下面的 onEdit(e) 简易触发器自动写入
-
-// 取得《公告栏》工作表，第一次使用时自动建立（含说明文字、范例 Markdown、防呆排版设置）
-function getOrCreateAnnouncementSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(ANNOUNCEMENT_SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.insertSheet(ANNOUNCEMENT_SHEET_NAME);
-    protectSheet_(sheet);
-    sheet
-      .getRange(1, ANNOUNCEMENT_CONTENT_COL)
-      .setValue(
-        "📢 公告内容（Markdown）——把要显示在矩阵总表公告栏的 Markdown 内容整个贴在下面这一格（A2）",
-      );
-    sheet
-      .getRange(1, ANNOUNCEMENT_UPDATED_COL)
-      .setValue("最后更新时间（自动填入，不用手动改）");
-    sheet.getRange(1, 1, 1, 2).setFontWeight("bold");
-    sheet.setFrozenRows(1);
-    sheet.setColumnWidth(ANNOUNCEMENT_CONTENT_COL, 520);
-    sheet.setColumnWidth(ANNOUNCEMENT_UPDATED_COL, 160);
-    sheet.setRowHeight(ANNOUNCEMENT_CONTENT_ROW, 220);
-    sheet
-      .getRange(ANNOUNCEMENT_CONTENT_ROW, ANNOUNCEMENT_CONTENT_COL)
-      .setNumberFormat("@") // 纯文本：Markdown 常见的 "- 条列" 开头不会被当成公式变成 #ERROR!
-      .setWrap(true)
-      .setVerticalAlignment("top")
-      .setValue(
-        "# 📢 欢迎使用场地借用系统\n\n" +
-          "这里是公告内容，**直接用 Markdown 语法写**就能更新，例如这句用了" +
-          ' <span style="color:#e67e22">橘色文字</span>（Markdown 本身没有的效果，' +
-          "直接夹一段 HTML 也可以）。\n\n" +
-          "- 支持 `#`~`####` 标题、**粗体**、*斜体*、条列、[链接](https://example.com) 等常见 Markdown 语法\n" +
-          "- 改完这一格，矩阵总表最多 5 分钟内会自动跟上最新内容，不用重新整理网页",
-      );
-    sheet
-      .getRange(ANNOUNCEMENT_UPDATED_ROW, ANNOUNCEMENT_UPDATED_COL)
-      .setValue(new Date());
-  }
-  return sheet;
-}
-
-function getAnnouncementContent_() {
-  try {
-    const sheet = getOrCreateAnnouncementSheet_();
-    const markdown = String(
-      sheet
-        .getRange(ANNOUNCEMENT_CONTENT_ROW, ANNOUNCEMENT_CONTENT_COL)
-        .getValue() || "",
-    ).trim();
-    if (!markdown) {
-      return { configured: false, markdown: "", updated: "" };
-    }
-
-    let updated = "";
-    const updatedVal = sheet
-      .getRange(ANNOUNCEMENT_UPDATED_ROW, ANNOUNCEMENT_UPDATED_COL)
-      .getValue();
-    if (updatedVal instanceof Date) {
-      updated = Utilities.formatDate(
-        updatedVal,
-        Session.getScriptTimeZone(),
-        "yyyy-MM-dd HH:mm",
-      );
-    }
-
-    return { configured: true, markdown: markdown, updated: updated };
-  } catch (err) {
-    // 🛡️ 不管什么原因失败，都不该让整个矩阵总表页面挂掉，只在公告栏本身显示错误信息
-    return { configured: true, markdown: "", updated: "", error: err.message };
-  }
-}
-
-// 📢 Admin.html「矩阵总表公告栏」编辑区的保存按钮呼叫这个函数：直接把管理端大文本框
-// 打的 Markdown 写回《公告栏》工作表 A2 格（跟 getAnnouncementContent_() 读的是同一格）。
-//
-// ⚠️ 这里是用 Apps Script API（Range.setValue()）写入的，不是"真人在 Google Sheets
-// 界面手动编辑"，所以不会触发下面的 onEdit(e) 简易触发器——因此这里要自己顺手把
-// B2 的"最后更新时间"也写一次，不然透过管理端保存的话，时间戳不会自动更新。
-function saveAnnouncementContent(markdown) {
-  const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
-  const content = String(markdown == null ? "" : markdown);
-  return withScriptLock_(() => {
-    const sheet = getOrCreateAnnouncementSheet_();
-    // ⚠️ 先设成纯文本再写：Markdown 条列常用 "- " 开头，Google Sheets 会把 "-"、"+"、"="
-    // 开头的文字当成公式解析，存进去会变成 #ERROR!
-    sheet
-      .getRange(ANNOUNCEMENT_CONTENT_ROW, ANNOUNCEMENT_CONTENT_COL)
-      .setNumberFormat("@")
-      .setValue(content);
-
-    const now = new Date();
-    sheet.getRange(ANNOUNCEMENT_UPDATED_ROW, ANNOUNCEMENT_UPDATED_COL).setValue(now);
-
-    logSpecialStatusAudit_("更新公告栏", operatorEmail, "更新了矩阵总表公告栏内容");
-
-    return {
-      success: true,
-      updated: Utilities.formatDate(now, Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"),
-    };
-  });
-}
 
 // 🕒 简易触发器（Apps Script 看到项目里有个函数就叫 onEdit(e) 会自动生效，不需要
-// 手动安装、也不需要额外的权限授权）：只要有人直接在《公告栏》工作表的 A2 那格
-// 手动编辑/贴上内容，就自动把 B2 的"最后更新时间"刷新成现在——纯粹方便管理员
-// 自己确认"改动有没有存上去"，不影响公告内容本身怎么显示。
+// 手动安装、也不需要额外的权限授权）：有人直接在表格改设定时清掉缓存。
 //
 // ⚠️ 一个 Apps Script 项目只能有一个叫这个名字的简易触发器：如果之后想再新增别的
 // "编辑表格自动做什么"需求，要把逻辑并进同一个 onEdit(e) 函数里，不能再定义第二个。
@@ -2421,24 +2244,7 @@ function onEdit(e) {
     // （只改格子底色不会触发 onEdit，那种情况最多 5 分钟后缓存自动过期）
     if (isSettingsSheetName_(sheetName) || sheetName === SPECIAL_STATUS_SHEET_NAME) {
       clearConfigCache_();
-      return;
     }
-    if (sheetName !== ANNOUNCEMENT_SHEET_NAME) return;
-
-    const editedRow1 = e.range.getRow();
-    const editedRowCount = e.range.getNumRows();
-    const editedCol1 = e.range.getColumn();
-    const editedColCount = e.range.getNumColumns();
-    const touchesContentCell =
-      editedRow1 <= ANNOUNCEMENT_CONTENT_ROW &&
-      ANNOUNCEMENT_CONTENT_ROW <= editedRow1 + editedRowCount - 1 &&
-      editedCol1 <= ANNOUNCEMENT_CONTENT_COL &&
-      ANNOUNCEMENT_CONTENT_COL <= editedCol1 + editedColCount - 1;
-    if (!touchesContentCell) return;
-
-    sheet
-      .getRange(ANNOUNCEMENT_UPDATED_ROW, ANNOUNCEMENT_UPDATED_COL)
-      .setValue(new Date());
   } catch (ignoreErr) {
     // 简易触发器本来就不该让"编辑表格"这个动作本身失败，安静跳过就好
   }
