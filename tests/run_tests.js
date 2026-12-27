@@ -334,30 +334,49 @@ function freshEnv(opts) {
   ok('设定：有操作日志', ss.getSheetByName('操作日志').rows().some(x => x[1] === '修改系统设定'));
 }
 
-/* ===== 5b. 假期分年份、从网上抓公共假期（维护者定 2026-12-27，R-HD-06） ===== */
+/* ===== 5b. 假期分年份、订阅日历里的假期（维护者定 2026-12-27，R-HD-06） ===== */
 {
   const env = freshEnv();
   const { g, as, ss } = env;
-  const ev = (d, name, desc) => `BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:${d}\r\nDESCRIPTION:${desc}\r\nSUMMARY:${name}\r\nEND:VEVENT\r\n`;
-  const ics = 'BEGIN:VCALENDAR\r\n' + [
-    ev('20270310', 'Hari Raya Puasa (tentative)', 'Public holiday\\nDate is tentative and may change.'),
-    ev('20270201', 'Federal Territory Day (regional holiday)', 'Public holiday in Kuala Lumpur\\, Labu\r\n an\\, Putrajaya'),
-    ev('20270214', "Valentine's Day", 'Observance\\nTo hide observances'),
-    ev('20270202', 'Day off for Thaipusam (regional holiday)', 'Public holiday in Kuala Lumpur'),
-    ev('20270303', 'Test Unknown Day', 'Public holiday'),
-    ev('20260831', "Malaysia's National Day", 'Public holiday'),
-  ].join('') + 'END:VCALENDAR';
-  env.state.fetch = () => ({ code: 200, text: ics });
-  const got = as(ADMIN, () => g.fetchPublicHolidays(2027));
-  ok('公共假期：只要那一年、去掉普通节日、照日期排', got.map(h => h.date).join() === '2027-02-01,2027-02-02,2027-03-03,2027-03-10', got);
-  ok('公共假期：州属、中文名、补假、未定、没对照的留英文', got[0].name === '联邦直辖区日' && got[0].states.join() === 'Kuala Lumpur,Labuan,Putrajaya' &&
-    got[1].name === '大宝森节补假' && got[2].name === 'Test Unknown Day' && got[3].states.length === 0 && got[3].tentative && !got[0].tentative, got);
-  throws('公共假期：只给管理员', () => as(NOBODY, () => g.fetchPublicHolidays(2027)), /权限不足/);
-  throws('公共假期：年份不对', () => as(ADMIN, () => g.fetchPublicHolidays('x')), /年份不对/);
-  env.state.fetch = () => ({ code: 503, text: '' });
-  throws('公共假期：网站有问题要讲清楚', () => as(ADMIN, () => g.fetchPublicHolidays(2027)), /抓不到公共假期.*503/);
-  env.state.fetch = null;
-  throws('公共假期：连不上网要讲清楚', () => as(ADMIN, () => g.fetchPublicHolidays(2027)), /抓不到公共假期/);
+  const Y = new Date().getFullYear() + 1; // 订阅只留去年～后年，所以用相对的年份
+  const ev = (a, b, name, extra) => `BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:${a}\r\nDTEND;VALUE=DATE:${b}\r\n${extra || ''}SUMMARY:${name}\r\nEND:VEVENT\r\n`;
+  const cal = list => 'BEGIN:VCALENDAR\r\n' + list.join('') + 'END:VCALENDAR';
+  // 写法照真实的学校行事历，内容是合成的
+  const school = cal([
+    ev(Y + '0522', Y + '0607', '*学校假期 (Cuti Sekolah)'), ev(Y + '0310', Y + '0312', '*公共假期：开斋节 (Cuti Hari\r\n  Raya Aidilfitri)'),
+    ev(Y + '0208', Y + '0209', ' *公共假期补假 (Cuti Hari Ganti)'), ev(Y + '0501', Y + '0502', '*公共假期：(Cuti Hari Pekerja)'),
+    ev(Y + '1023', Y + '1030', '高三备考假'), ev(Y + '0111', Y + '0112', '*周会 (一) 甲组'), ev(Y + '0701', Y + '0702', '*学校假期', 'STATUS:CANCELLED\r\n'),
+    ev((Y - 1) + '1220', Y + '0103', '*学校假期 (Cuti Sekolah)'), ev('20150101', '20150102', '*学校假期'),
+    `BEGIN:VEVENT\r\nDTSTART:${Y}0801T010000Z\r\nDTEND:${Y}0801T020000Z\r\nSUMMARY:假期前会议\r\nEND:VEVENT\r\n`,
+  ]);
+  const asked = [];
+  let reply = { code: 200, text: school };
+  env.state.fetch = u => { asked.push(u); return reply; };
+  const show = l => l.filter(h => h.year === Y).map(h => [h.month, h.start, h.end, h.name].join(' ')).join('|');
+  const WANT = '1 1 2 学校假期|2 8 8 公共假期补假|3 10 11 开斋节|5 1 1 Cuti Hari Pekerja|5 22 31 学校假期|6 1 6 学校假期';
+  const pub = g.getPublicData('holidays');
+  ok('订阅：没设定过就默认订阅学校行事历，公开页面直接看得到', show(pub) === WANT, show(pub));
+  ok('订阅：手填的假期照旧，太旧的年份不要', JSON.stringify(pub[0]) === JSON.stringify({ month: 12, start: 1, end: 31 }) && !pub.some(h => h.year === 2015), pub);
+  g.getPublicData('holidays');
+  ok('订阅：有缓存，不会每次都去抓', asked.length === 1, asked.length);
+  reply = { code: 503, text: '' };
+  let st = as(ADMIN, () => g.getHolidayFeedStatus(true));
+  ok('订阅：抓不到就用上一次的，并讲明原因', /503/.test(st.feeds[0].error) && st.feeds[0].stale && show(st.holidays) === WANT && show(g.getPublicData('holidays')) === WANT, st.feeds);
+  throws('订阅：状态只给管理员看', () => as(NOBODY, () => g.getHolidayFeedStatus(true)), /权限不足/);
+
+  const feeds = as(ADMIN, () => g.getSystemSettings()).sections.holidayFeeds;
+  ok('订阅：设定页看到默认那一个', feeds.rows.length === 1 && feeds.rows[0].name === '学校全年行事历', feeds);
+  const save = (rows, stamp) => as(ADMIN, () => g.saveSystemSettingsSection('holidayFeeds', rows, stamp));
+  throws('订阅：网址不对就拒绝', () => save([{ name: '甲', url: 'http://x' }], feeds.stamp), /网址不对/);
+  const cid = Buffer.from('abc@group.calendar.google.com').toString('base64').replace(/=+$/, '');
+  const G = 'https://calendar.google.com/calendar/ical/abc%40group.calendar.google.com/public/basic.ics';
+  ok('订阅：认得日历 ID、分享网址、嵌入网址、webcal', ['abc@group.calendar.google.com', 'https://calendar.google.com/calendar/u/0?cid=' + cid,
+    'https://calendar.google.com/calendar/embed?src=abc%40group.calendar.google.com&ctz=Asia', G, G.replace('https', 'webcal')].every(u => g.normalizeFeedUrl_(u) === G));
+  const saved = save([{ name: '测试日历', url: 'abc@group.calendar.google.com', keywords: '' }], feeds.stamp);
+  reply = { code: 200, text: cal([ev(Y + '0404', Y + '0405', '测试活动')]) };
+  ok('订阅：换了网址就只看新的；关键字留空 = 整天活动都算', show(g.getPublicData('holidays')) === '4 4 4 测试活动' && asked[asked.length - 1] === G, show(g.getPublicData('holidays')));
+  save([], saved.stamp);
+  ok('订阅：清单清空 = 不订阅，不会跳回默认', as(ADMIN, () => g.getHolidayFeedStatus(false)).feeds.length === 0 && g.getPublicData('holidays').length === 1);
 
   const old = g.getPublicData('holidays');
   ok('假期：旧表格（没有年份、名称栏）照旧是每年通用', JSON.stringify(old) === JSON.stringify([{ month: 12, start: 1, end: 31 }]), old);
@@ -367,7 +386,7 @@ function freshEnv(opts) {
   const now = g.getPublicData('holidays');
   ok('假期：保存年份和名称，旧的一笔不变', now.length === 2 && !('year' in now[0]) && now[1].year === 2027 && now[1].month === 3 && now[1].name === '开斋节（第一天）', now);
   const head = ss.getSheetByName('系统设定').data[0];
-  ok('假期：新栏加在最右边，原本的标题不动', head.slice(0, 9).join() === '场地编号,场地名称,单位,管理员邮箱,管理员姓名,假期设定(月),开始(日期),结束(日期),特殊状态' && head.slice(9, 11).join() === '假期年份,假期名称', head);
+  ok('假期：新栏加在最右边，原本的标题不动', head.slice(0, 9).join() === '场地编号,场地名称,单位,管理员邮箱,管理员姓名,假期设定(月),开始(日期),结束(日期),特殊状态' && head.slice(-2).join() === '假期年份,假期名称', head);
   const s2 = as(ADMIN, () => g.getSystemSettings()).sections.holidays;
   throws('假期：年份格式不对就拒绝', () => as(ADMIN, () => g.saveSystemSettingsSection('holidays', [{ month: '3', start: '1', end: '', year: '27' }], s2.stamp)), /年份要填 4 位数/);
 

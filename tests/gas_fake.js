@@ -153,6 +153,8 @@ function makeEnv(opts) {
       getScriptTimeZone: () => 'Asia/Singapore',
     },
     Utilities: {
+      base64Decode: s => Array.from(Buffer.from(s, 'base64')),
+      newBlob: b => ({ getDataAsString: () => Buffer.from(b).toString('utf8') }),
       getUuid: () => 'uuid-' + (++state.uuid),
       formatDate(d, tz, f) {
         const s = new Date(d.getTime() + 8 * 3600e3).toISOString();

@@ -212,19 +212,6 @@
           </div>
           <div class="st-note mt-1">填了 = 管理员从那边读；清空 = 退回本页自己的名单。只有系统账号可以改。</div>
         </div>
-        <div class="border rounded p-2 mb-3 d-none" id="phBox">
-          <div class="d-flex flex-wrap align-items-center gap-2">
-            <span class="small fw-bold">从网上抓公共假期</span>
-            <select class="form-select form-select-sm w-auto" id="phYear" aria-label="年份"></select>
-            <select class="form-select form-select-sm w-auto" id="phState" aria-label="州属"></select>
-            <button type="button" class="btn btn-sm btn-outline-primary fw-bold" id="phFetchBtn">🌐 抓取公共假期</button>
-          </div>
-          <div class="st-note mt-1">来源：Google 的马来西亚假期日历。先勾选、加入下面的清单，再按「保存」才会生效。补假和学校自己的假期不一定有，请对照校历。</div>
-          <div class="mt-2 d-none" id="phResult">
-            <div class="ph-list small" id="phList"></div>
-            <button type="button" class="btn btn-sm btn-primary fw-bold mt-2" id="phAddBtn"></button>
-          </div>
-        </div>
         <div class="mb-2 d-none" id="searchBox">
           <input type="search" class="form-control form-control-sm st-search" id="searchInput" placeholder="🔍 搜寻（只是筛选显示，不影响保存）">
         </div>
@@ -233,6 +220,17 @@
             <thead id="tableHead"></thead>
             <tbody id="tableBody"></tbody>
           </table>
+        </div>
+      </div>
+      <div class="card-body pt-2 d-none" id="feedBox">
+        <div class="border rounded p-2">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span class="small fw-bold">订阅来的假期（只能看）</span>
+            <select class="form-select form-select-sm w-auto" id="feedYear" aria-label="年份"></select>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="feedRefreshBtn">🔄 立即更新</button>
+          </div>
+          <div class="small mb-2" id="feedStatus"></div>
+          <div class="ph-list small" id="feedList"></div>
         </div>
       </div>
       <div class="st-toolbar">
@@ -250,7 +248,7 @@
   <div id="toastStack"></div>
 
   <script>
-    // ⚙️ 系统设定页面：编辑《系统设定》表的五个清单（后端见 SettingsData.gs）。
+    // ⚙️ 系统设定页面：编辑《系统设定》表的六个清单（后端见 SettingsData.gs）。
     // 每个分页各自保存；保存时带上打开时读到的 stamp，表格在那之后被别人改过，后端会拒绝。
     const SECTIONS = [
       {
@@ -273,9 +271,15 @@
       },
       {
         key: 'holidays', label: '🏖️ 假期',
-        note: '年份留空 = 每年都一样；有填年份 = 只算那一年。矩阵总表、日历、电视看板会把假期日期涂成黄色。跨月的假期请分两行（例如 8 月 28～31 日一行、9 月 1～5 日一行）。只填开始或结束 = 只有那一天。',
+        note: '<b>学校行事历的假期已经自动订阅</b>（见「假期订阅」），这里只补充那边没有的日子。年份留空 = 每年都一样；有填年份 = 只算那一年。矩阵总表、日历、电视看板会把假期日期涂成黄色。跨月的假期请分两行（例如 8 月 28～31 日一行、9 月 1～5 日一行）。只填开始或结束 = 只有那一天。',
         columns: [{ field: 'year', title: '年份（选填）', type: 'year' }, { field: 'month', title: '月份', type: 'month', required: true }, { field: 'start', title: '开始日', type: 'day' }, { field: 'end', title: '结束日', type: 'day' }, { field: 'name', title: '名称（选填）' }],
         blank: () => ({ month: '', start: '', end: '', year: '', name: '' }),
+      },
+      {
+        key: 'holidayFeeds', label: '🔗 假期订阅',
+        note: '日历里的假期会自动显示在矩阵、日历和电视看板，最多 6 小时跟上日历的修改。网址贴日历的「iCal 格式公开网址」、Google 日历的分享网址，或日历 ID；<b>日历要设成公开</b>。关键字 = 标题有其中一个才算假期，用「、」隔开；留空 = 整天活动全部都算。假期名称在公开页面看得到。',
+        columns: [{ field: 'name', title: '名称', required: true }, { field: 'url', title: '网址', required: true }, { field: 'keywords', title: '关键字' }],
+        blank: () => ({ name: '', url: '', keywords: '假期、补假' }),
       },
       {
         key: 'statuses', label: '🚧 特殊状态种类',
@@ -397,8 +401,11 @@
         : def.note) +
         (editable || byCentral ? '' : '<div class="text-danger fw-bold mt-1">🔒 你不是系统拥有者，这个清单只能看，不能改。</div>');
       document.getElementById('searchBox').classList.toggle('d-none', !def.search);
-      document.getElementById('phBox').classList.toggle('d-none', current !== 'holidays');
-      if (current === 'holidays') renderPublicHolidays();
+      document.getElementById('feedBox').classList.toggle('d-none', current !== 'holidayFeeds');
+      if (current === 'holidayFeeds') {
+        renderFeeds();
+        if (!feedData) loadFeeds(false);
+      }
 
       let head = '<tr><th class="col-no">#</th>';
       def.columns.forEach((c) => {
@@ -540,101 +547,46 @@
 
     document.getElementById('searchInput').addEventListener('input', applySearch);
 
-    // ---------- 从网上抓公共假期（R-HD-06）：只加进清单，按保存才写进表格 ----------
-    const PH_STATES = [
-      ['Kuala Lumpur', '吉隆坡'], ['Selangor', '雪兰莪'], ['Putrajaya', '布城'], ['Negeri Sembilan', '森美兰'], ['Malacca', '马六甲'],
-      ['Johor', '柔佛'], ['Pahang', '彭亨'], ['Perak', '霹雳'], ['Penang', '槟城'], ['Kedah', '吉打'], ['Perlis', '玻璃市'],
-      ['Kelantan', '吉兰丹'], ['Terengganu', '登嘉楼'], ['Sabah', '沙巴'], ['Sarawak', '砂拉越'], ['Labuan', '纳闽'],
-    ];
-    let phData = null; // { year, list }：抓回来的那一年（全部州属）
+    // ---------- 假期订阅（R-HD-06）：显示每个订阅的状态和抓来的假期，只能看 ----------
+    let feedYear = new Date().getFullYear();
+    let feedData = null;
 
-    (function initPublicHolidays() {
-      const y = new Date().getFullYear();
-      document.getElementById('phYear').innerHTML = [y, y + 1, y + 2].map((n) =>
-        '<option value="' + n + '"' + (n === (new Date().getMonth() >= 9 ? y + 1 : y) ? ' selected' : '') + '>' + n + ' 年</option>').join('');
-      document.getElementById('phState').innerHTML = PH_STATES.map((s) => '<option value="' + s[0] + '">' + s[1] + '</option>').join('');
-      document.getElementById('phYear').addEventListener('change', function () { phData = null; renderPublicHolidays(); });
-      document.getElementById('phState').addEventListener('change', renderPublicHolidays);
-      document.getElementById('phFetchBtn').addEventListener('click', fetchPublicHolidayList);
-      document.getElementById('phList').addEventListener('change', updatePhAddButton);
-      document.getElementById('phAddBtn').addEventListener('click', addPublicHolidays);
-    })();
+    document.getElementById('feedYear').addEventListener('change', function () { feedYear = Number(this.value); renderFeeds(); });
+    document.getElementById('feedRefreshBtn').addEventListener('click', function () { loadFeeds(true); });
 
-    function fetchPublicHolidayList() {
-      if (busy) return;
-      const year = Number(document.getElementById('phYear').value);
-      busy = true;
-      showLoading(true, '正在抓取 ' + year + ' 年的公共假期…');
-      google.script.run
-        .withSuccessHandler(function (list) {
-          busy = false;
-          showLoading(false);
-          phData = { year: year, list: list || [] };
-          renderPublicHolidays();
-        })
-        .withFailureHandler(function (err) {
-          busy = false;
-          showLoading(false);
-          showToast(formatOpError(err), 'error');
-        })
-        .fetchPublicHolidays(year);
-    }
-
-    // 选的州属会放的假，加上跟清单比对的结果：have = 那天已经在清单里；moved = 同名但日期变了的那一行
-    function phItems() {
-      const st = document.getElementById('phState').value;
-      const list = phData.list.filter((h) => h.states.length === 0 || h.states.indexOf(st) !== -1);
-      const rows = state.holidays.rows;
-      const covers = (r, date) => {
-        const p = date.split('-').map(Number);
-        const a = Number(r.start || r.end), b = Number(r.end || r.start);
-        return (!r.year || Number(r.year) === p[0]) && Number(r.month) === p[1] && p[2] >= Math.min(a, b) && p[2] <= Math.max(a, b);
+    let feedSeq = 0;
+    function loadFeeds(refresh) {
+      const mySeq = ++feedSeq;
+      const status = document.getElementById('feedStatus');
+      status.innerHTML = '<span class="text-muted">读取中…</span>';
+      document.getElementById('feedRefreshBtn').disabled = true;
+      const done = (fn) => function (res) {
+        if (mySeq !== feedSeq) return;
+        document.getElementById('feedRefreshBtn').disabled = false;
+        fn(res);
       };
-      return list.map((h) => ({
-        h: h,
-        have: rows.some((r) => covers(r, h.date)),
-        moved: rows.find((r) => Number(r.year) === phData.year && r.name === h.name &&
-          !list.some((x) => x.name === h.name && covers(r, x.date))) || null,
-      }));
+      google.script.run
+        .withSuccessHandler(done(function (res) { feedData = res; renderFeeds(); }))
+        .withFailureHandler(done(function (err) {
+          status.innerHTML = '<span class="text-danger">' + escapeHtml(formatOpError(err)) + '</span>';
+        }))
+        .getHolidayFeedStatus(!!refresh);
     }
 
-    function renderPublicHolidays() {
-      document.getElementById('phResult').classList.toggle('d-none', !phData);
-      if (!phData) return;
-      const items = phItems();
-      document.getElementById('phList').innerHTML = items.length === 0
-        ? '<div class="text-muted">这一年还没有资料。</div>'
-        : items.map((x, i) => {
-          const p = x.h.date.split('-').map(Number);
-          const wd = '日一二三四五六'[new Date(p[0], p[1] - 1, p[2]).getDay()];
-          let tag = '';
-          if (x.have) tag = '<span class="text-muted">已在清单里</span>';
-          else if (x.moved) tag = '<span class="text-danger">日期有变，原本 ' + Number(x.moved.month) + ' 月 ' + Number(x.moved.start || x.moved.end) + ' 日</span>';
-          if (x.h.tentative) tag += ' <span class="text-warning-emphasis">日期未定</span>';
-          return '<label class="d-flex gap-2 align-items-baseline mb-0"><input type="checkbox" class="form-check-input" data-i="' + i + '"' +
-            (x.have ? ' disabled' : ' checked') + '><span>' + p[1] + ' 月 ' + p[2] + ' 日（' + wd + '）<b>' + escapeHtml(x.h.name) + '</b> ' + tag + '</span></label>';
-        }).join('');
-      updatePhAddButton();
-    }
-
-    function updatePhAddButton() {
-      const n = document.querySelectorAll('#phList input:checked').length;
-      const btn = document.getElementById('phAddBtn');
-      btn.textContent = '➕ 加入勾选的 ' + n + ' 天';
-      btn.disabled = n === 0;
-    }
-
-    function addPublicHolidays() {
-      const items = phItems();
-      const picked = Array.from(document.querySelectorAll('#phList input:checked')).map((el) => items[Number(el.dataset.i)]);
-      const rows = state.holidays.rows;
-      picked.forEach((x) => {
-        const p = x.h.date.split('-');
-        const value = { month: p[1], start: p[2], end: p[2], year: p[0], name: x.h.name };
-        if (x.moved) Object.assign(x.moved, value); else rows.push(value);
-      });
-      renderSection();
-      showToast('已加入 ' + picked.length + ' 天，还要按「💾 保存」才会生效。');
+    function renderFeeds() {
+      const y = new Date().getFullYear();
+      document.getElementById('feedYear').innerHTML = [y - 1, y, y + 1, y + 2].map((n) =>
+        '<option value="' + n + '"' + (n === feedYear ? ' selected' : '') + '>' + n + ' 年</option>').join('');
+      if (!feedData) return;
+      document.getElementById('feedStatus').innerHTML = feedData.feeds.length === 0
+        ? '<span class="text-muted">目前没有订阅。</span>'
+        : feedData.feeds.map((f) => '<div class="' + (f.error ? 'text-danger' : '') + '">' + (f.error ? '⚠️ ' : '✅ ') + '<b>' + escapeHtml(f.name) + '</b>：' +
+          (f.error ? '抓不到。原因：' + escapeHtml(f.error) + '。' + (f.stale ? '现在用上一次抓到的 ' + f.count + ' 项。' : '') : '抓到 ' + f.count + ' 项') + '</div>').join('');
+      const list = feedData.holidays.filter((h) => h.year === feedYear).sort((a, b) => a.month - b.month || a.start - b.start);
+      document.getElementById('feedList').innerHTML = list.length === 0
+        ? '<div class="text-muted">' + feedYear + ' 年还没有假期。学校填好行事历后会自动出现。</div>'
+        : list.map((h) => '<div>' + h.month + ' 月 ' + h.start + (h.end > h.start ? '～' + h.end + ' 日' : ' 日（' + '日一二三四五六'[new Date(h.year, h.month - 1, h.start).getDay()] + '）') +
+          ' <b>' + escapeHtml(h.name) + '</b></div>').join('');
     }
 
     // ---------- 保存 ----------
@@ -657,6 +609,11 @@
           if (!t(r.email) && !t(r.name)) continue;
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t(r.email))) return line + '的邮箱格式不对。';
           dupKey = t(r.email);
+        } else if (key === 'holidayFeeds') {
+          if (!t(r.name) && !t(r.url)) continue;
+          if (!t(r.name)) return line + '要填名称。';
+          if (!t(r.url)) return line + '要填网址。';
+          dupKey = t(r.url);
         } else {
           if (!t(r.month) && !t(r.start) && !t(r.end) && !t(r.year) && !t(r.name)) continue;
           if (t(r.year) && !/^20\d{2}$/.test(t(r.year))) return line + '的年份要填 4 位数（例如 2027），每年都一样就留空。';
@@ -707,6 +664,7 @@
           showLoading(false);
           state[key] = { rows: res.rows.map((r) => Object.assign({}, r)), stamp: res.stamp, savedJson: JSON.stringify(res.rows) };
           if (current === key) renderSection(); else renderTabs();
+          if (key === 'holidayFeeds') loadFeeds(true);
           showToast('✅ 已保存。其他页面重新整理（Ctrl+F5）就会用新设定。');
         })
         .withFailureHandler(function (err) {

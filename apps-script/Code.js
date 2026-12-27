@@ -245,6 +245,7 @@ const CONFIG_CACHE_KEYS = [
   "cfg:units",
   "cfg:unitColors",
   "cfg:holidays",
+  "cfg:holidayFeeds", // 订阅的假期（Holidays.gs 的 HOLIDAY_FEED_CACHE_KEY）
   "cfg:specialTypes",
 ];
 
@@ -939,8 +940,15 @@ function readUnitColorMap_() {
 // - 只填了开始或只填了结束，就当作只有那一天放假；开始 > 结束会自动对调
 // - 月份那格有填、但开始/结束都空着（例如 03、04 那几行），代表那个月没有假期，直接跳过
 // - 表头比对时会忽略空格、全形/半形括号的差异，所以写成「假期设定（月）」也认得出来
+// 网页、年度导出用的假期 = 手填的 + 订阅日历来的（Holidays.gs）
 function getHolidaySettings_() {
-  return getCachedConfig_("cfg:holidays", readHolidaySettings_);
+  let feed = [];
+  try {
+    feed = loadHolidayFeeds_(false).holidays;
+  } catch (err) {
+    console.error("读取订阅的假期失败：" + err.message); // 订阅出问题不能影响其它资料
+  }
+  return getCachedConfig_("cfg:holidays", readHolidaySettings_).concat(feed);
 }
 
 function readHolidaySettings_() {

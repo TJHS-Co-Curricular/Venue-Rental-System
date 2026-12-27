@@ -39,7 +39,7 @@ function exportYearMatrix_(year) {
   const venues = readVenuesFromSheet_();
   const unitColorList = readUnitColorMap_();
   const unitColorMap = new Map(unitColorList.map((u) => [u.unit, u.color]));
-  const holidays = readHolidaySettings_();
+  const holidays = getHolidaySettings_();
   const statusColorMap = new Map(getSpecialStatusesFromSheet_().map((s) => [s.name, s.color]));
   const statuses = readSpecialStatusForRange_(y + "-01-01", y + "-12-31");
 

@@ -2,9 +2,9 @@
  * ====================================================================
  * ⚙️ 系统设定页面的读写（线上叫 SettingsData.gs）
  * ====================================================================
- * 网页 ?page=settings（Settings.html）用来编辑《系统设定》表的五个清单：
+ * 网页 ?page=settings（Settings.html）用来编辑《系统设定》表的六个清单：
  *   场地（A 栏编号、B 栏名称，按位置）、单位（名称 + 格子底色）、管理员（邮箱 + 姓名）、
- *   假期（月 / 开始日 / 结束日，可以加年份和名称）、特殊状态种类（名称 + 格子底色）。
+ *   假期（月 / 开始日 / 结束日，可以加年份和名称）、假期订阅（网址 / 关键字 / 名称）、特殊状态种类（名称 + 格子底色）。
  * 每个清单分开保存。保存 = 把那几栏第 2 行以下清空，再照网页上的顺序重新写入；
  * 表头和其他栏位不动。
  *
@@ -15,12 +15,13 @@
  * - 保存后清设定缓存，网页重新整理就看到新设定；写一笔操作日志。
  */
 
-const SETTINGS_SECTIONS = ["venues", "units", "admins", "holidays", "statuses"];
+const SETTINGS_SECTIONS = ["venues", "units", "admins", "holidays", "holidayFeeds", "statuses"];
 const SETTINGS_SECTION_LABELS = {
   venues: "场地",
   units: "单位",
   admins: "管理员",
   holidays: "假期",
+  holidayFeeds: "假期订阅",
   statuses: "特殊状态种类",
 };
 const SETTINGS_MAX_ROWS = 500;
@@ -56,6 +57,9 @@ function settingsColumns_(sheet) {
     holidayEnd: findAfter("结束(日期)", "结束"),
     holidayYear: find("假期年份"),
     holidayName: find("假期名称"),
+    feedUrl: find("假期订阅网址"),
+    feedKeywords: find("假期订阅关键字"),
+    feedName: find("假期订阅名称"),
     status: find("特殊状态") || find("状态"),
   };
 }
@@ -70,6 +74,9 @@ const SETTINGS_NEW_HEADERS = {
   holidayEnd: "结束(日期)",
   holidayYear: "假期年份",
   holidayName: "假期名称",
+  feedUrl: "假期订阅网址",
+  feedKeywords: "假期订阅关键字",
+  feedName: "假期订阅名称",
   status: "特殊状态",
 };
 
@@ -79,6 +86,7 @@ const SETTINGS_SECTION_COLUMNS = {
   units: { keys: ["unit"], colorKey: "unit" },
   admins: { keys: ["adminEmail", "adminName"] },
   holidays: { keys: ["holidayMonth", "holidayStart", "holidayEnd", "holidayYear", "holidayName"] },
+  holidayFeeds: { keys: ["feedUrl", "feedKeywords", "feedName"] },
   statuses: { keys: ["status"], colorKey: "status" },
 };
 
@@ -97,6 +105,8 @@ function readSettingsSection_(sheet, cols, section) {
   const def = SETTINGS_SECTION_COLUMNS[section];
   const lastRow = sheet.getLastRow();
   const colNums = def.keys.map((k) => cols[k]);
+  // 还没有订阅栏（从没保存过）= 默认订阅学校行事历；保存成空的 = 不订阅
+  if (section === "holidayFeeds" && !colNums[0]) return HOLIDAY_FEED_DEFAULTS.map((f) => Object.assign({}, f));
   if (lastRow <= 1 || !colNums[0]) return [];
   const count = lastRow - 1;
   const columns = colNums.map((c) =>
@@ -114,6 +124,7 @@ function readSettingsSection_(sheet, cols, section) {
     else if (section === "units") rows.push({ name: v[0], color: colors[i] });
     else if (section === "admins") rows.push({ email: v[0], name: v[1] });
     else if (section === "holidays") rows.push({ month: v[0], start: v[1], end: v[2], year: v[3], name: v[4] });
+    else if (section === "holidayFeeds") rows.push({ url: v[0], keywords: v[1], name: v[2] });
     else rows.push({ name: v[0], color: colors[i] });
   }
   return rows;
@@ -134,7 +145,7 @@ function requireSettingsSheet_() {
   return sheet;
 }
 
-/** 系统设定页面：一次读出五个清单（管理员才能看） */
+/** 系统设定页面：一次读出六个清单（管理员才能看） */
 function getSystemSettings() {
   requireAdmin_();
   const sheet = requireSettingsSheet_();
@@ -214,6 +225,15 @@ function normalizeSettingsRows_(section, rows) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error(`⛔ 第 ${lineNo} 行的邮箱格式不对。`);
       dupCheck(email, lineNo, "邮箱");
       out.push({ email: email, name: name });
+    } else if (section === "holidayFeeds") {
+      const name = text(r.name);
+      if (!name && !text(r.url)) return;
+      if (!name) throw new Error(`⛔ 第 ${lineNo} 行要填名称。`);
+      const url = normalizeFeedUrl_(r.url);
+      if (!url) throw new Error(`⛔ 第 ${lineNo} 行的网址不对。请贴日历的「iCal 格式公开网址」（结尾是 .ics）、Google 日历的分享网址，或日历 ID。`);
+      if (out.length >= 5) throw new Error("⛔ 最多订阅 5 个日历。");
+      dupCheck(url, lineNo, "网址");
+      out.push({ url: url, keywords: text(r.keywords), name: name });
     } else {
       const monthText = text(r.month);
       const startText = text(r.start);
@@ -238,6 +258,7 @@ function settingsRowsToColumns_(section, rows) {
   if (section === "venues") return [rows.map((r) => r.code), rows.map((r) => r.name)];
   if (section === "units" || section === "statuses") return [rows.map((r) => r.name)];
   if (section === "admins") return [rows.map((r) => r.email), rows.map((r) => r.name)];
+  if (section === "holidayFeeds") return [rows.map((r) => r.url), rows.map((r) => r.keywords), rows.map((r) => r.name)];
   return [rows.map((r) => r.month), rows.map((r) => r.start), rows.map((r) => r.end), rows.map((r) => r.year), rows.map((r) => r.name)];
 }
 
@@ -246,6 +267,7 @@ function settingsSummary_(section, rows) {
   if (section === "units") return `单位 ${rows.length} 个`;
   if (section === "admins") return `管理员 ${rows.length} 位`;
   if (section === "holidays") return `假期 ${rows.length} 段`;
+  if (section === "holidayFeeds") return `假期订阅 ${rows.length} 个`;
   return `特殊状态种类 ${rows.length} 个`;
 }
 

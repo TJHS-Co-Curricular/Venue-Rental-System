@@ -26,7 +26,7 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
   Public.js          公开资料的唯一出口 getPublicData（白名单，不给 email）；管理端完整资料 adminReadMonth
   Protect.js         锁分页：protectSheet_（新分页自动锁）、protectAllSheets（拥有者维护）
   SettingsData.js    系统设定页面的后端
-  Holidays.js        从网上抓公共假期（只抓和整理，不写入；要「连接外部服务」权限）
+  Holidays.js        订阅学校全年行事历的假期（网址在系统设定 › 假期订阅；只读别人的日历；要「连接外部服务」权限）
   Central.js         统一权限：管理员从联课处应用中心读（只读）
   Cleanup.js         每月定时清理、触发器安装
   Export.js          年度矩阵导出（只给试算表菜单用）
@@ -95,7 +95,7 @@ node push.js "这次改了什么"           # 小版本 +1；--minor / --major /
 | 页面路由 | `doGet()`：`PUBLIC_PAGES`（`view`/`table`/`tv`）直接回传；**其他任何 page 值**一律当管理端，先过 `checkAdminWhitelist_()` | `doGet` |
 | 公开资料（唯一出口） | `getPublicData(kind, …)`：`PUBLIC_DATA_KINDS` 白名单；只回传 `PUBLIC_RECORD_FIELDS` 的栏位，「填写人」经 `publicFiller_` 拿掉 email；月份 / 日期先检查格式，区间 ≤ 120 天 | `getPublicData` |
 | 公开但无害 | 不写入、不泄漏管理资讯 | `getWebAppUrl`（只回传网址）、`getTvBoardWeekData`（**过渡用**，转给 `getPublicData('tvWeek')`，给部署时还开着的旧电视看板；1.0.0 之后的下一个版本移除） |
-| 管理员 | 头 3 行 `requireAdmin_()`；会写入的整个包在 `withScriptLock_()` | `adminReadMonth`、`readBatch`、`readSpecialStatusList`、`createRecord`、`updateRecord`、`updateBatch`、`moveBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`getSystemSettings`、`fetchPublicHolidays`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`saveCentralPermUrl`（另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者） |
+| 管理员 | 头 3 行 `requireAdmin_()`；会写入的整个包在 `withScriptLock_()` | `adminReadMonth`、`readBatch`、`readSpecialStatusList`、`createRecord`、`updateRecord`、`updateBatch`、`moveBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`getSystemSettings`、`getHolidayFeedStatus`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`saveCentralPermUrl`（另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者） |
 | 拥有者维护 | 头 3 行 `requireOwner_()`（只有拥有者本人在编辑器运行才成立） | `protectAllSheets`、`migrateAllSheetsToSplitTimeSchema`、`fixTimeColumnFormatting`、`clearConfigCache`、`cleanupOldBookingMonthSheets`、`installMonthlyCleanupTrigger`、`uninstallMonthlyCleanupTrigger` |
 | 定时触发器入口 | `isGenuineTriggerEvent_(e, 名称)` 比对 `e.triggerUid`，否则退回 `requireOwner_()`。**函数名不能改** | `cleanupOldTrashAndAuditLogs` |
 | 试算表菜单 | 第一行 `requireAdmin_()`；以**按的人**的身份执行，`requireOwner_()` 在菜单里挡不住其他编辑者，所以拥有者维护函数**不放进菜单** | `onOpen`、`menuExportYearMatrix`、`menuOpenPages`、`menuClearConfigCache` |

@@ -1,93 +1,190 @@
 /**
  * ====================================================================
- * 🇲🇾 从网上抓马来西亚公共假期（线上叫 Holidays.gs）
+ * 🔗 订阅日历里的假期（线上叫 Holidays.gs）
  * ====================================================================
- * 系统设定 › 假期 的「抓取公共假期」按钮用（维护者定 2026-12-27，R-HD-06）。
- * 只负责抓和整理，不写入：管理员在网页上勾选、按保存，才走原本的 saveSystemSettingsSection。
+ * 维护者定（2026-12-27，R-HD-06）：假期直接订阅学校全年行事历；网址放在系统设定 ›「假期订阅」，可以有几个。
+ * 网页看到的假期 = 《系统设定》手填的（readHolidaySettings_）+ 这里订阅来的，两边在 getHolidaySettings_ 合并。
  *
- * 来源是 Google 公开的「马来西亚假期」日历（ics 文字档），不用登入、不用密钥，也不送出任何资料。
- * 需要「连接外部服务」权限（UrlFetchApp）：第一次部署前，拥有者要先在编辑器运行一次任何函数授权。
- * 说明栏的写法：Public holiday = 全国；Public holiday in A, B = 只有这些州；Observance = 普通节日（不放假）。
+ * - 每个订阅：名称、网址（公开的 ics，也认得 Google 日历的分享网址和日历 ID）、关键字
+ *   （标题有其中一个才算；留空 = 整天活动全部算）。只看整天活动，重复活动（RRULE）不展开。
+ * - 缓存 6 小时；每次抓成功都另外存一份在 Script Properties，之后抓不到就用那一份，画面不会突然没有假期。
+ * - 只读别人的日历，不写入、不送出资料。需要「连接外部服务」权限（UrlFetchApp）。
  */
-const PUBLIC_HOLIDAY_ICS_URL =
-  "https://calendar.google.com/calendar/ical/en.malaysia%23holiday%40group.v.calendar.google.com/public/basic.ics";
+const HOLIDAY_FEED_CACHE_KEY = "cfg:holidayFeeds";
+const HOLIDAY_FEED_SECONDS = 21600; // 6 小时（CacheService 的上限）
+const HOLIDAY_FEED_RETRY_SECONDS = 600; // 有一个抓不到时，10 分钟后再试
+const HOLIDAY_FEED_PROP = "HOLIDAY_FEED|";
 
-// 英文名 → 中文名；没列到的照英文显示，管理员可以在网页上自己改
-const PUBLIC_HOLIDAY_NAMES = {
-  "New Year's Day": "元旦",
-  "Thaipusam": "大宝森节",
-  "Federal Territory Day": "联邦直辖区日",
-  "Chinese New Year's Day": "农历新年（初一）",
-  "Second Day of Chinese New Year": "农历新年（初二）",
-  "Chinese New Year Holiday": "农历新年假期",
-  "Nuzul Al-Quran": "可兰经降世日",
-  "Hari Raya Puasa": "开斋节（第一天）",
-  "Hari Raya Puasa Holiday Day 2": "开斋节（第二天）",
-  "Hari Raya Puasa Holiday": "开斋节假期",
-  "Good Friday": "耶稣受难日",
-  "Labour Day": "劳动节",
-  "Hari Raya Haji": "哈芝节",
-  "Hari Raya Haji (Day 2)": "哈芝节（第二天）",
-  "Hari Raya Haji holiday": "哈芝节假期",
-  "Day of Arafat": "阿拉法特日",
-  "Wesak Day": "卫塞节",
-  "The Yang di-Pertuan Agong's Birthday": "国家元首诞辰",
-  "Muharram": "回历新年",
-  "The Prophet Muhammad's Birthday": "先知穆罕默德诞辰",
-  "Malaysia's National Day": "国庆日",
-  "Malaysia Day": "马来西亚日",
-  "Diwali": "屠妖节",
-  "Christmas Day": "圣诞节",
-  "Isra and Mi'raj": "登霄节",
-};
+// 《系统设定》还没有「假期订阅网址」栏时用的默认订阅；在系统设定保存过一次之后，就只看表格
+const HOLIDAY_FEED_DEFAULTS = [
+  {
+    name: "学校全年行事历",
+    url: "https://calendar.google.com/calendar/ical/webmaster%40tsunjin.edu.my/public/basic.ics",
+    keywords: "假期、补假",
+  },
+];
 
-/** 抓某一年的公共假期：[{ date, name, states, tentative }]；states 空清单 = 全国。只给管理员 */
-function fetchPublicHolidays(year) {
+/** 系统设定页：订阅的状态和抓到的假期。refresh = true 会马上重新抓。只给管理员 */
+function getHolidayFeedStatus(refresh) {
   requireAdmin_();
-  const y = Number(year);
-  if (!Number.isInteger(y) || y < 2000 || y > 2100) throw new Error("⛔ 年份不对：" + year);
-  let text = "";
-  try {
-    const res = UrlFetchApp.fetch(PUBLIC_HOLIDAY_ICS_URL, { muteHttpExceptions: true });
-    if (res.getResponseCode() !== 200) throw new Error("网站回应 " + res.getResponseCode());
-    text = res.getContentText("UTF-8");
-  } catch (err) {
-    throw new Error("⛔ 抓不到公共假期。原因：" + err.message + "。请稍后再试，或自己按「新增一行」填。");
-  }
-  if (text.indexOf("BEGIN:VCALENDAR") === -1) {
-    throw new Error("⛔ 抓不到公共假期。原因：网站给的内容不是日历。请稍后再试，或自己按「新增一行」填。");
-  }
-  return parsePublicHolidays_(text).filter((h) => h.date.substring(0, 4) === String(y));
+  return loadHolidayFeeds_(refresh === true);
 }
 
-function parsePublicHolidays_(icsText) {
+// 回传 { feeds: [{ name, count, error, stale }], holidays: [{ year, month, start, end, name }] }
+function loadHolidayFeeds_(refresh) {
+  const cacheKey = configCacheKey_(HOLIDAY_FEED_CACHE_KEY);
+  let cache = null;
+  try {
+    cache = CacheService.getScriptCache();
+    const hit = refresh ? null : cache.get(cacheKey);
+    if (hit) return JSON.parse(hit);
+  } catch (e) {
+    cache = null;
+  }
+
+  const sheet = getSettingsSheet_();
+  const feeds = sheet ? readSettingsSection_(sheet, settingsColumns_(sheet), "holidayFeeds") : [];
+  const thisYear = Number(todayIso_().substring(0, 4));
+  const years = [thisYear - 1, thisYear, thisYear + 1, thisYear + 2]; // 借用只保留去年和今年
+  const out = { feeds: [], holidays: [] };
+  feeds.forEach((feed) => {
+    const status = { name: feed.name, count: 0, error: "", stale: false };
+    let list = [];
+    try {
+      list = fetchHolidayFeed_(feed).filter((h) => years.indexOf(h.year) !== -1);
+      saveHolidayFeedCopy_(feed, years, list);
+    } catch (err) {
+      status.error = err.message;
+      list = readHolidayFeedCopy_(feed, years);
+      status.stale = list.length > 0;
+      console.error("订阅的假期抓不到：" + feed.name + "：" + err.message);
+    }
+    status.count = list.length;
+    out.feeds.push(status);
+    out.holidays = out.holidays.concat(list);
+  });
+
+  if (cache) {
+    try {
+      cache.put(cacheKey, JSON.stringify(out), out.feeds.some((f) => f.error) ? HOLIDAY_FEED_RETRY_SECONDS : HOLIDAY_FEED_SECONDS);
+    } catch (e) {
+      // 太大存不进缓存：下次再抓
+    }
+  }
+  return out;
+}
+
+function fetchHolidayFeed_(feed) {
+  const res = UrlFetchApp.fetch(feed.url, { muteHttpExceptions: true });
+  const code = res.getResponseCode();
+  if (code === 404 || code === 403) throw new Error("日历打不开，请检查网址，并确认那个日历已经设成公开");
+  if (code !== 200) throw new Error("网站回应 " + code);
+  const text = res.getContentText("UTF-8");
+  if (text.indexOf("BEGIN:VCALENDAR") === -1) throw new Error("网址给的内容不是日历");
+  return parseHolidayIcs_(text, feed.keywords);
+}
+
+// 上一次抓成功的那一份：每个订阅、每一年各存一笔（一笔最多 9KB）。钥匙跟网址、关键字绑定，改了就不会用到旧的
+function holidayFeedPropKey_(feed, year) {
+  return HOLIDAY_FEED_PROP + settingsStamp_([feed.url, feed.keywords]).substring(0, 12) + "|" + year;
+}
+
+function saveHolidayFeedCopy_(feed, years, list) {
+  const props = PropertiesService.getScriptProperties();
+  years.forEach((year) => {
+    const rows = list.filter((h) => h.year === year).map((h) => [h.month, h.start, h.end, h.name]);
+    const key = holidayFeedPropKey_(feed, year);
+    const text = JSON.stringify(rows);
+    try {
+      if (props.getProperty(key) !== text) props.setProperty(key, text);
+    } catch (e) {
+      console.error("订阅的假期存不了备份：" + e.message); // 只是没有备份，这次抓到的照样能用
+    }
+  });
+}
+
+function readHolidayFeedCopy_(feed, years) {
+  const props = PropertiesService.getScriptProperties();
+  const list = [];
+  years.forEach((year) => {
+    try {
+      JSON.parse(props.getProperty(holidayFeedPropKey_(feed, year)) || "[]").forEach((r) =>
+        list.push({ year: year, month: r[0], start: r[1], end: r[2], name: r[3] }),
+      );
+    } catch (e) {
+      // 备份坏了就当作没有
+    }
+  });
+  return list;
+}
+
+// 管理员贴的网址 → ics 网址。认得：ics 网址、webcal://、Google 日历的分享网址（?cid=）、嵌入网址（?src=）、日历 ID
+function normalizeFeedUrl_(input) {
+  const text = String(input || "").trim().replace(/^webcal:\/\//i, "https://");
+  const googleIcs = (id) => "https://calendar.google.com/calendar/ical/" + encodeURIComponent(id) + "/public/basic.ics";
+  if (/^[^\s@\/?]+@[^\s@\/?]+\.[^\s@\/?]+$/.test(text)) return googleIcs(text);
+  if (!/^https:\/\/[^\s\/]+\/\S+$/i.test(text)) return "";
+  if (/^https:\/\/calendar\.google\.com\//i.test(text) && !/\.ics$/i.test(text)) {
+    const m = text.match(/[?&](cid|src)=([^&#]+)/);
+    if (!m) return "";
+    let id = decodeURIComponent(m[2]);
+    if (id.indexOf("@") === -1) {
+      try {
+        id = id.replace(/=+$/, "");
+        while (id.length % 4) id += "=";
+        id = Utilities.newBlob(Utilities.base64Decode(id)).getDataAsString();
+      } catch (e) {
+        return "";
+      }
+    }
+    return /@/.test(id) ? googleIcs(id) : "";
+  }
+  return text;
+}
+
+function parseHolidayIcs_(icsText, keywords) {
   const text = icsText.replace(/\r?\n[ \t]/g, ""); // ics 太长的行会折行，先接回来
-  const unescapeText = (s) => s.replace(/\\n/gi, "\n").replace(/\\([\\,;])/g, "$1").trim();
+  const words = String(keywords || "").split(/[、,，;；\s]+/).filter(Boolean);
   const list = [];
   text.split("BEGIN:VEVENT").slice(1).forEach((block) => {
     const field = (key) => {
       const m = block.match(new RegExp("^" + key + "(?:;[^:\\r\\n]*)?:(.*)$", "m"));
-      return m ? unescapeText(m[1]) : "";
+      return m ? m[1].replace(/\\n/gi, " ").replace(/\\([\\,;])/g, "$1").trim() : "";
     };
-    const kind = field("DESCRIPTION").split("\n")[0].match(/^Public holiday(?: in (.+))?$/);
-    const day = field("DTSTART").match(/^(\d{4})(\d{2})(\d{2})/);
-    if (!kind || !day) return;
     const summary = field("SUMMARY");
-    const english = summary.replace(/\s*\((regional holiday|tentative)\)/g, "").trim();
-    list.push({
-      date: day[1] + "-" + day[2] + "-" + day[3],
-      name: publicHolidayName_(english),
-      states: kind[1] ? kind[1].split(",").map((s) => s.trim()).filter(Boolean) : [],
-      tentative: /\(tentative\)/.test(summary),
-    });
+    if (!summary || (words.length && !words.some((w) => summary.indexOf(w) !== -1))) return;
+    if (field("STATUS") === "CANCELLED") return;
+    const name = holidayFeedName_(summary);
+    holidayMonthParts_(field("DTSTART"), field("DTEND")).forEach((p) => list.push(Object.assign(p, { name: name })));
   });
-  return list.sort((a, b) => a.date.localeCompare(b.date));
+  return list.sort((a, b) => a.year - b.year || a.month - b.month || a.start - b.start);
 }
 
-function publicHolidayName_(english) {
-  const known = (s) => (Object.prototype.hasOwnProperty.call(PUBLIC_HOLIDAY_NAMES, s) ? PUBLIC_HOLIDAY_NAMES[s] : "");
-  if (known(english)) return known(english);
-  // 补假的几种写法：X observed、Day off for X、X Holiday
-  const m = english.match(/^(.+) observed$/) || english.match(/^Day off for (.+)$/) || english.match(/^(.+) Holiday$/);
-  return m && known(m[1]) ? known(m[1]) + "补假" : english;
+// 整天活动的开始日 ~ 结束日（ics 的 DTEND 是「结束的隔天」）→ 每个月一段。不是整天活动 = 空清单
+function holidayMonthParts_(startText, endText) {
+  const toDate = (s) => {
+    const m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+    return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+  };
+  let cur = toDate(startText);
+  if (!cur) return [];
+  const endNext = toDate(endText);
+  const last = endNext && endNext > cur ? new Date(endNext.getTime() - 86400000) : cur;
+  const parts = [];
+  while (cur <= last && parts.length < 24) {
+    const monthEnd = new Date(Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() + 1, 0));
+    const end = monthEnd < last ? monthEnd : last;
+    parts.push({ year: cur.getUTCFullYear(), month: cur.getUTCMonth() + 1, start: cur.getUTCDate(), end: end.getUTCDate() });
+    cur = new Date(monthEnd.getTime() + 86400000);
+  }
+  return parts;
+}
+
+// 「*公共假期：开斋节 (Cuti Hari Raya Aidilfitri)」→「开斋节」；没有中文名就留括号里的马来文
+function holidayFeedName_(summary) {
+  const text = summary.replace(/^[\s*]+/, "").trim();
+  const inside = (text.match(/\(([^()]*)/) || ["", ""])[1].trim();
+  const main = text.replace(/\s*\(.*$/, "").replace(/[：:]\s*$/, "").trim();
+  const short = main.replace(/^公共假期[：:]\s*/, "");
+  return short === "公共假期" && inside ? inside : short || inside || text;
 }
