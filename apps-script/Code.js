@@ -1702,10 +1702,14 @@ function batchDeleteRecords(ids, monthHints) {
   });
 }
 
+// 比对「有没有人刚改过」看的栏位
+const RECORD_COMPARE_FIELDS = ["场地", "使用日期", "时间", "活动", "单位", "填写人"];
+
 // ✏️ 修改单笔记录：原地改写那一行（以前是"先删除再新增"，会有几个问题：记录拿到新的
 // 系统时间戳、从「🔗同批」里脱离；中途失败时原记录已经删掉；被别人删掉的记录还会"复活"）。
 // 如果使用日期换到别的月份，才会从旧月份表搬到新月份表。
-function updateRecord(id, record, monthHint) {
+// expected（可不传）：网页上看到的旧内容；跟表里现在的不一样 = 有人刚改过，拒绝（「移动」用，R-BK-23）
+function updateRecord(id, record, monthHint, expected) {
   const operatorEmail = requireAdmin_(); // 🛡️ 写入前强制校验管理员白名单
   const input = normalizeRecordInput_(record);
   const venues = uniqueNonEmpty_(record.venues);
@@ -1728,6 +1732,9 @@ function updateRecord(id, record, monthHint) {
     const oldHeaders = getSheetHeaders_(oldSheet);
     const oldValues = oldSheet.getRange(found.rowNumber, 1, 1, oldSheet.getLastColumn()).getValues()[0];
     const oldObj = rowToRecordObj_(oldHeaders, oldValues);
+    if (expected && RECORD_COMPARE_FIELDS.some((k) => String(oldObj[k] || "") !== String(expected[k] || ""))) {
+      throw new Error("⛔ 这笔记录刚刚被其他人修改过，请看清楚最新内容后再操作一次。");
+    }
 
     // 🚧 冲突检查（排除自己原本这一笔）
     const targetMonth = useDate.substring(0, 7);

@@ -172,6 +172,26 @@ function freshEnv(opts) {
   throws('整批：别人改过就拒绝', () => as(ADMIN, () => g.updateBatch(stamp, ['ID_不存在'], { venues: ['A102'], useDate: '2026-12-28', event: 'x', unit: 'y', timeStart: '15:00', timeEnd: '16:00' })), /⛔/);
 }
 
+/* ===== 3b. 移动一笔（R-BK-23，维护者定 2026-12-27）：updateRecord 带 expected ===== */
+{
+  const env = freshEnv();
+  const { g, as, ss } = env;
+  const base = { useDate: '2026-12-20', event: '活动甲', unit: '01-测试单位甲', timeStart: '08:00', timeEnd: '10:00', filler: '测试老师' };
+  as(ADMIN, () => g.createRecord(Object.assign({}, base, { venues: ['A101'] })));
+  as(ADMIN, () => g.createRecord(Object.assign({}, base, { venues: ['A102'], event: '活动乙' })));
+  const read = mk => as(ADMIN, () => g.adminReadMonth(mk));
+  const old = read('2026-12').find(x => x.活动 === '活动甲');
+  const move = (rec, venue, date, exp) => as(ADMIN, () => g.updateRecord(rec.ID, Object.assign({}, base, { venues: [venue], useDate: date }), rec.使用日期.slice(0, 7), exp));
+  throws('移动：目标同时段有人借就挡下', () => move(old, 'A102', '2026-12-20', old), /⛔.*冲突/);
+  ok('移动：挡下时原本那笔不变', read('2026-12').find(x => x.ID === old.ID).场地 === 'A101');
+  move(old, 'A102', '2027-01-05', old);
+  const now = read('2027-01').find(x => x.ID === old.ID);
+  ok('移动：跨月换场地和日期', now && now.场地 === 'A102' && now.使用日期 === '2027-01-05' && !read('2026-12').some(x => x.ID === old.ID), now);
+  ok('移动：活动、单位、时间、填写人、批次不变', ['活动', '单位', '时间', '填写人', '系统时间戳'].every(k => now[k] === old[k]), now);
+  ok('移动：旧版本进回收站', ss.getSheetByName('已删除记录(回收站)').rows().length === 1);
+  throws('移动：别人刚改过就拒绝', () => move(now, 'A101', '2027-01-06', old), /刚刚被其他人/);
+}
+
 /* ===== 4. 特殊状态：删除不能动到 A 栏定义 ===== */
 {
   const env = freshEnv();

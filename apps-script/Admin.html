@@ -254,6 +254,24 @@
       cursor: cell;
     }
 
+    /* 📦 移动模式：选好的那一格用虚线框；左边表单变淡不能用，蓝框也先藏起来 */
+    .am-table.am-moving .am-cell {
+      cursor: crosshair;
+    }
+
+    .am-table.am-moving .am-selected::after {
+      display: none;
+    }
+
+    #leftCol[inert] {
+      opacity: .45;
+    }
+
+    .am-cell.am-move-src {
+      outline: 3px dashed var(--bad);
+      outline-offset: -3px;
+    }
+
     .am-cell:hover {
       outline: 2px solid var(--select);
       outline-offset: -2px;
@@ -758,6 +776,12 @@
             class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
               <span class="fw-bold">借用矩阵</span>
+              <div class="btn-group" role="group" aria-label="矩阵模式">
+                <button type="button" class="btn btn-outline-light btn-xs active" id="modeEditBtn"
+                  onclick="setMoveMode(false)">✏️ 新增 / 编辑</button>
+                <button type="button" class="btn btn-outline-light btn-xs" id="modeMoveBtn"
+                  onclick="setMoveMode(true)">📦 移动</button>
+              </div>
               <button type="button" class="btn btn-outline-light btn-xs" onclick="shiftMatrixMonth(-1)">‹ 上个月</button>
               <span class="fw-bold" id="matrixMonthLabel"></span>
               <button type="button" class="btn btn-outline-light btn-xs" onclick="shiftMatrixMonth(1)">下个月 ›</button>
@@ -779,7 +803,13 @@
             </div>
           </div>
           <div class="card-body p-2">
-            <div class="small text-muted mb-2 text-truncate"
+            <!-- 📦 移动模式才出现，取代下面那行说明 -->
+            <div class="alert alert-warning small py-1 px-2 mb-2 d-none align-items-center justify-content-between gap-2"
+              id="moveBar" role="status">
+              <span id="moveBarText"></span>
+              <button type="button" class="btn btn-outline-secondary btn-xs flex-shrink-0" id="moveCancelBtn"></button>
+            </div>
+            <div class="small text-muted mb-2 text-truncate" id="matrixHint"
               title="点空格子 = 在左边表单填好这个场地和日期；点有记录的格子 = 查看、修改、删除、删除整批；按住拖动 = 一次选好多个场地 × 连续几天（借用和特殊状态都可以用）。蓝框 = 左边表单现在要提交的范围；橙框 = 范围里已经有借用（时段重叠会被系统拦下）。">
               👆 <b>点格子</b> 填表 / 看明细 · <b>按住拖动</b> 选多个场地 × 多天
               · 格子里的数字 = 单位编号，<span class="am-badge">2</span> = 有几笔不同单位
@@ -2353,6 +2383,7 @@
       body.innerHTML = rows.join('');
       updateMatrixSelectionHighlight();
       applyMatrixRecordSearch();
+      updateMoveUI(); // 移动模式换月份 / 筛选后，重新标出原本那一格
     }
 
     // 蓝框 = 左边表单目前会提交的「场地 × 日期」（跟着勾选场地、日期、按星期重复即时更新）
@@ -2571,7 +2602,7 @@
         return b;
       };
 
-      if (stats.length > 0) {
+      if (stats.length > 0 && !moveMode) {
         const box = document.createElement('div');
         box.className = 'mb-3 pb-3 border-bottom';
         box.innerHTML = '<div class="fw-bold mb-2" style="color:var(--warn);">🚧 特殊状态</div>';
@@ -2597,6 +2628,12 @@
           <div class="small mb-2"><span class="text-secondary">📝 填写日期：</span>${escapeHtml(r.填写日期) || '-'}</div>`;
         const actions = document.createElement('div');
         actions.className = 'd-flex gap-2 flex-wrap';
+        if (moveMode) {
+          addButton(actions, 'btn-primary', '📦 移动这一笔', () => pickMoveItem(r, venueCode));
+          block.appendChild(actions);
+          body.appendChild(block);
+          return;
+        }
         addButton(actions, 'btn-warning', '编辑这一笔', () => {
           editRow(r.ID);
           if (window.innerWidth < 992) document.getElementById('formTitle').scrollIntoView({ behavior: 'smooth' });
@@ -2612,12 +2649,136 @@
       }
 
       const addBtn = document.getElementById('matrixCellAddBtn');
+      addBtn.classList.toggle('d-none', moveMode);
       addBtn.onclick = function () {
         modal.hide();
         applyMatrixSelectionToForm([venueCode], dateIso, dateIso);
       };
       modal.show();
     }
+
+    // ===== 📦 移动模式（R-BK-23，维护者定 2026-12-27）=====
+    // 矩阵标题旁切换「新增 / 编辑」和「移动」。移动模式里：点一笔借用 → 点要移去的格子 → 确认，可以接着移下一笔。
+    // 只改场地和日期，其他内容照旧；选好后可以先换月份再点。
+    // 写入用原本的 updateRecord（冲突检查、回收站、操作日志都一样）
+    let moveMode = false;
+    let moveItem = null; // 选好要移动的：{ rec: 借用记录, venue: 原本的场地编号 }
+
+    function setMoveMode(on) {
+      if (writeInFlight || on === moveMode) return;
+      if (on && (isEditMode || batchEdit)) {
+        if (!confirm('左边正在修改记录。要放弃这次修改，进入移动模式吗？')) return;
+        resetForm();
+      }
+      moveMode = on;
+      moveItem = null;
+      updateMoveUI();
+    }
+
+    function pickMoveItem(rec, venueCode) {
+      moveItem = { rec: rec, venue: venueCode };
+      updateMoveUI();
+    }
+
+    function clearMoveItem() {
+      moveItem = null;
+      updateMoveUI();
+    }
+
+    // 移动模式里点一格：还没选 = 选这一格的借用（几笔就弹出来挑）；选好了 = 移到这一格
+    function handleMoveClick(venueCode, dateIso) {
+      if (writeInFlight) return;
+      if (moveItem) {
+        moveToCell(venueCode, dateIso);
+        return;
+      }
+      const recs = matrixRecordIndex.get(dateIso + '|' + venueCode) || [];
+      if (recs.length === 0) showToast('这一格没有借用，请先点要移动的那一笔', 'info');
+      else if (recs.length === 1) pickMoveItem(recs[0], venueCode);
+      else openMatrixCellModal(venueCode, dateIso);
+    }
+
+    function updateMoveUI() {
+      const on = !!moveItem;
+      const bar = document.getElementById('moveBar');
+      bar.classList.toggle('d-none', !moveMode);
+      bar.classList.toggle('d-flex', moveMode);
+      document.getElementById('matrixHint').classList.toggle('d-none', moveMode);
+      document.getElementById('matrixTable').classList.toggle('am-moving', moveMode);
+      document.getElementById('modeEditBtn').classList.toggle('active', !moveMode);
+      document.getElementById('modeMoveBtn').classList.toggle('active', moveMode);
+      document.getElementById('leftCol').inert = moveMode; // 整页只做移动，左边表单先不能用（填到一半的内容会留着）
+      document.getElementById('moveCancelBtn').textContent = on ? '重新选' : '退出移动';
+      document.getElementById('moveBarText').textContent = on ?
+        `📦 ② 请点「${moveItem.rec.活动 || ''}」要移去的格子（现在在 ${moveItem.venue} · ${moveItem.rec.使用日期} · ${recordTimeText(moveItem.rec)}），可以先换月份。` :
+        '📦 移动模式：① 先点要移动的借用，② 再点要移去的格子。';
+      document.querySelectorAll('#matrixBody td.am-cell').forEach(td => {
+        td.classList.toggle('am-move-src', on && td.dataset.venue === moveItem.venue &&
+          td.dataset.date === moveItem.rec.使用日期);
+      });
+    }
+
+    function moveToCell(venueCode, dateIso) {
+      if (writeInFlight) return;
+      const rec = moveItem.rec;
+      if (venueCode === moveItem.venue && dateIso === rec.使用日期) {
+        clearMoveItem(); // 再点一次原本的格子 = 不移了，重新选
+        return;
+      }
+      const key = dateIso + '|' + venueCode;
+      const lines = [
+        `确定要移动「${rec.活动 || ''}」吗？`,
+        '',
+        `场地：${moveItem.venue}${venueCode === moveItem.venue ? '（不变）' : ' → ' + venueCode}`,
+        `日期：${rec.使用日期}${dateIso === rec.使用日期 ? '（不变）' : ' → ' + dateIso}`,
+        `时间：${recordTimeText(rec)}（不变）`
+      ];
+      const others = (matrixRecordIndex.get(key) || []).filter(r => r.ID !== rec.ID);
+      if (others.length > 0) {
+        lines.push('', '那一格已经有借用（时间重叠会被挡下）：');
+        others.forEach(r => lines.push(`・${recordTimeText(r)} ${r.活动 || ''}`));
+      }
+      const stats = matrixStatusIndex.get(key) || [];
+      if (stats.length > 0) lines.push('', `🚧 那一格有特殊状态：${stats.map(s => s.status).join('、')}`);
+      if (!confirm(lines.join('\n'))) return;
+
+      // 旧资料可能只有合在一起的「时间」
+      const t = (rec['时间(开始)'] || rec['时间(结束)']) ?
+        { start: rec['时间(开始)'] || '', end: rec['时间(结束)'] || '' } : parseTimeRangeStr(rec.时间);
+      const record = {
+        venues: [venueCode],
+        event: rec.活动,
+        unit: rec.单位,
+        timeStart: t.start,
+        timeEnd: t.end,
+        filler: rec.填写人,
+        useDate: dateIso
+      };
+      if (!beginWrite('正在移动...')) return;
+      google.script.run
+        .withSuccessHandler(function () {
+          endWrite();
+          clearMoveItem(); // 留在移动模式，可以接着移下一笔
+          showToast(`✅ 已移动到 ${venueCode} · ${dateIso}`);
+          refreshAfterWrite();
+        })
+        .withFailureHandler(function (err) {
+          endWrite();
+          const msg = formatOpError(err);
+          alert(msg);
+          // 冲突：保留选好的这一笔，可以改点别的格子；记录被改过 / 删掉：取消选取并重新读取
+          if (msg.indexOf('刚刚被其他人') > -1 || msg.indexOf('找不到这笔记录') > -1) {
+            clearMoveItem();
+            refreshAfterWrite();
+          }
+        })
+        .updateRecord(rec.ID, record, recordMonthKey(rec), rec);
+    }
+
+    document.getElementById('moveCancelBtn').addEventListener('click', function () {
+      if (moveItem) clearMoveItem();
+      else setMoveMode(false);
+    });
 
     // 拖选：mousedown 开始、移到别的格子扩大范围、放开时决定是「点一下」还是「选一块」
     (function bindMatrixMouse() {
@@ -2633,7 +2794,7 @@
         paintMatrixDrag();
       });
       body.addEventListener('mouseover', function (e) {
-        if (!matrixDrag) return;
+        if (!matrixDrag || moveMode) return; // 移动模式只能点一格，不拖选
         const td = cellOf(e);
         if (!td) return;
         const r = Number(td.dataset.row), d = Number(td.dataset.day);
@@ -2647,6 +2808,10 @@
         const drag = matrixDrag;
         matrixDrag = null;
         clearMatrixDrag();
+        if (moveMode) {
+          handleMoveClick(drag.startCell.dataset.venue, drag.startCell.dataset.date);
+          return;
+        }
         if (drag.r0 === drag.r1 && drag.d0 === drag.d1) {
           handleMatrixCellClick(drag.startCell);
           return;
@@ -2678,6 +2843,8 @@
         if (e.key === 'Escape' && matrixDrag) {
           matrixDrag = null;
           clearMatrixDrag();
+        } else if (e.key === 'Escape' && moveItem && !writeInFlight) {
+          clearMoveItem();
         }
       });
       // 左边表单任何改动（勾场地、改日期、勾星期几）都即时更新矩阵上的蓝框
