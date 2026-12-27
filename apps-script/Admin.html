@@ -2250,17 +2250,6 @@
         .adminReadMonth(monthKey);
     }
 
-    function getHolidayDaysForMonth(monthNum, daysInMonth) {
-      const days = new Set();
-      holidaySettings.forEach(h => {
-        if (Number(h.month) !== monthNum) return;
-        const from = Math.max(1, Number(h.start));
-        const to = Math.min(daysInMonth, Number(h.end));
-        for (let d = from; d <= to; d++) days.add(d);
-      });
-      return days;
-    }
-
     function buildMatrixIndexes() {
       // 兼容旧资料：「场地」栏可能存的是场地名称，先对回场地编号
       const codeLookup = new Map();
@@ -2320,7 +2309,7 @@
       updateMatrixMonthLabel();
       const [y, m] = matrixMonth.split('-').map(Number);
       const daysInMonth = new Date(y, m, 0).getDate();
-      const holidayDays = getHolidayDaysForMonth(m, daysInMonth);
+      const holidayDays = vrHolidayDays(holidaySettings, y, m);
       const todayIso = localTodayIso();
       const dayInfo = [];
       document.getElementById('matrixTable').style.setProperty('--am-days', String(daysInMonth));
@@ -2334,6 +2323,7 @@
           d, iso, dow,
           weekend: dow === 0 || dow === 6,
           holiday: holidayDays.has(d),
+          holidayName: holidayDays.get(d) || '',
           today: iso === todayIso,
           weekStart: dow === 1 && d > 1 // 每个星期一前面画粗线，一眼分出第几周
         };
@@ -2343,7 +2333,7 @@
         else if (info.holiday) cls += ' am-holiday-h';
         else if (info.weekend) cls += ' am-weekend-h';
         if (info.weekStart) cls += ' am-week-start';
-        headHtml += `<th class="${cls}" data-day="${d}"${info.holiday ? ' title="🏖️ 假期"' : ''}>${d}<br>${MATRIX_WEEKDAY_SHORT[dow]}</th>`;
+        headHtml += `<th class="${cls}" data-day="${d}"${info.holiday ? ` title="🏖️ ${escapeHtml(info.holidayName)}"` : ''}>${d}<br>${MATRIX_WEEKDAY_SHORT[dow]}</th>`;
       }
       head.innerHTML = headHtml;
 

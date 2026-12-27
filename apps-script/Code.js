@@ -929,10 +929,11 @@ function readUnitColorMap_() {
 }
 
 // 🏖️ 读取《系统设定》工作表里的"假期设定"三列：【假期设定(月)】【开始(日期)】【结束(日期)】，
-// 整理成 [{ month, start, end }, ...]（都是数字，month 1~12、start/end 1~31），给矩阵总表 /
+// 整理成 [{ month, start, end, year?, name? }, ...]（month 1~12、start/end 1~31），给矩阵总表 /
 // 日历视图 / 电视看板把假期日期的格子填成黄色底。
-// - 每年通用、不分年份：例如 01 | 05 | 14 代表"每年 1 月 5 日～14 日"是假期，跨年后
-//   管理员只要照新学年的校历改这几格就好
+// - 【假期年份】留空 = 每年通用：例如 01 | 05 | 14 代表"每年 1 月 5 日～14 日"是假期，跨年后
+//   管理员只要照新学年的校历改这几格就好；有填年份 = 只算那一年（公共假期用，R-HD-06）
+// - 【假期名称】选填，鼠标移到日期上会显示；这两栏可以没有（旧的表格）
 // - 跨月的假期（例如 8/28～9/5）请拆成两行：08 | 28 | 31、09 | 01 | 05
 // - 同一个月有两段假期，可以再多加一行同月份的设定，两段都会生效
 // - 只填了开始或只填了结束，就当作只有那一天放假；开始 > 结束会自动对调
@@ -975,6 +976,8 @@ function readHolidaySettings_() {
     const startIdx = findAfter("开始(日期)", "开始");
     const endIdx = findAfter("结束(日期)", "结束");
     if (startIdx === -1 && endIdx === -1) return [];
+    const yearIdx = headers.indexOf("假期年份");
+    const nameIdx = headers.indexOf("假期名称");
 
     const data = sheet.getRange(2, 1, lastRow - 1, lastColumn).getValues();
     const toInt = (v) => {
@@ -1000,7 +1003,15 @@ function readHolidaySettings_() {
         start = end;
         end = tmp;
       }
-      holidays.push({ month: month, start: start, end: end });
+      const holiday = { month: month, start: start, end: end };
+      const yearText = yearIdx === -1 ? "" : String(row[yearIdx] || "").trim();
+      if (yearText) {
+        holiday.year = toInt(yearText);
+        if (!holiday.year) return; // 年份写错：不能当成每年都放假
+      }
+      const name = nameIdx === -1 ? "" : String(row[nameIdx] || "").trim();
+      if (name) holiday.name = name;
+      holidays.push(holiday);
     });
     return holidays;
   } catch (err) {
@@ -1260,7 +1271,7 @@ function getTvBoardWeekData_() {
       // 是完全同一套数据来源（getUnitColorMap_() / getSpecialStatusesFromSheet_()），
       // 一起塞进这个函数的回传值，电视看板不用为了图例再多打一次 RPC
       specialStatusTypes: getSpecialStatusesFromSheet_(),
-      // 🏖️ 假期设定（每年通用的 [{month, start, end}]），前端把落在假期的那几天整列填黄色
+      // 🏖️ 假期设定（[{month, start, end, year?, name?}]，没有 year = 每年通用），前端把落在假期的那几天整列填黄色
       holidays: getHolidaySettings_(),
     };
   } catch (err) {

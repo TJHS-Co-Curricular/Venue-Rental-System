@@ -104,6 +104,20 @@ var VR_COLORS = {
   inkOnLight: '#1e293b',       // 亮的资料颜色上用深色字
   inkOnDark: '#ffffff'         // 暗的资料颜色上用白字
 };
+/* 某年某月哪几天是假期：Map（日 → 名称，没写名称就是「假期」）。没有 year 的设定 = 每年通用。
+   各网页都用这一个；超过当月天数的日子会截掉（02 | 25 | 31 只算到 28 / 29 号） */
+function vrHolidayDays(holidays, year, month) {
+  var days = new Map(), last = new Date(Number(year), Number(month), 0).getDate();
+  (holidays || []).forEach(function (h) {
+    if (Number(h.month) !== Number(month) || (h.year && Number(h.year) !== Number(year))) return;
+    for (var d = Math.max(1, Number(h.start)); d <= Math.min(last, Number(h.end)); d++) {
+      var old = days.get(d), name = h.name || '';
+      days.set(d, old && name && old !== name ? old + '、' + name : (name || old || ''));
+    }
+  });
+  days.forEach(function (v, d) { if (!v) days.set(d, '假期'); });
+  return days;
+}
 /* 主题切换（70-web-ui.md）：id="themeBtn" 的按钮 自动 → 亮 → 暗；存 localStorage（读写包 try/catch）。
    同时设 Bootstrap 的 data-bs-theme，让按钮、对话框跟着变 */
 (function () {

@@ -4,7 +4,7 @@
  * ====================================================================
  * 网页 ?page=settings（Settings.html）用来编辑《系统设定》表的五个清单：
  *   场地（A 栏编号、B 栏名称，按位置）、单位（名称 + 格子底色）、管理员（邮箱 + 姓名）、
- *   假期（月 / 开始日 / 结束日）、特殊状态种类（名称 + 格子底色）。
+ *   假期（月 / 开始日 / 结束日，可以加年份和名称）、特殊状态种类（名称 + 格子底色）。
  * 每个清单分开保存。保存 = 把那几栏第 2 行以下清空，再照网页上的顺序重新写入；
  * 表头和其他栏位不动。
  *
@@ -54,6 +54,8 @@ function settingsColumns_(sheet) {
     holidayMonth: monthCol,
     holidayStart: findAfter("开始(日期)", "开始"),
     holidayEnd: findAfter("结束(日期)", "结束"),
+    holidayYear: find("假期年份"),
+    holidayName: find("假期名称"),
     status: find("特殊状态") || find("状态"),
   };
 }
@@ -66,6 +68,8 @@ const SETTINGS_NEW_HEADERS = {
   holidayMonth: "假期设定(月)",
   holidayStart: "开始(日期)",
   holidayEnd: "结束(日期)",
+  holidayYear: "假期年份",
+  holidayName: "假期名称",
   status: "特殊状态",
 };
 
@@ -74,7 +78,7 @@ const SETTINGS_SECTION_COLUMNS = {
   venues: { keys: ["venueCode", "venueName"] },
   units: { keys: ["unit"], colorKey: "unit" },
   admins: { keys: ["adminEmail", "adminName"] },
-  holidays: { keys: ["holidayMonth", "holidayStart", "holidayEnd"] },
+  holidays: { keys: ["holidayMonth", "holidayStart", "holidayEnd", "holidayYear", "holidayName"] },
   statuses: { keys: ["status"], colorKey: "status" },
 };
 
@@ -109,7 +113,7 @@ function readSettingsSection_(sheet, cols, section) {
     if (section === "venues") rows.push({ code: v[0], name: v[1] });
     else if (section === "units") rows.push({ name: v[0], color: colors[i] });
     else if (section === "admins") rows.push({ email: v[0], name: v[1] });
-    else if (section === "holidays") rows.push({ month: v[0], start: v[1], end: v[2] });
+    else if (section === "holidays") rows.push({ month: v[0], start: v[1], end: v[2], year: v[3], name: v[4] });
     else rows.push({ name: v[0], color: colors[i] });
   }
   return rows;
@@ -214,13 +218,16 @@ function normalizeSettingsRows_(section, rows) {
       const monthText = text(r.month);
       const startText = text(r.start);
       const endText = text(r.end);
-      if (!monthText && !startText && !endText) return;
+      const yearText = text(r.year);
+      const name = text(r.name);
+      if (!monthText && !startText && !endText && !yearText && !name) return;
+      if (yearText && !/^20\d{2}$/.test(yearText)) throw new Error(`⛔ 第 ${lineNo} 行的年份要填 4 位数（例如 2027），每年都一样就留空。`);
       const month = Number(monthText);
       if (!Number.isInteger(month) || month < 1 || month > 12) throw new Error(`⛔ 第 ${lineNo} 行的月份要填 1～12。`);
       const start = dayOrEmpty(startText, lineNo, "开始日");
       const end = dayOrEmpty(endText, lineNo, "结束日");
       if (!start && !end) throw new Error(`⛔ 第 ${lineNo} 行至少要填开始日或结束日。`);
-      out.push({ month: String(month).padStart(2, "0"), start: start, end: end });
+      out.push({ month: String(month).padStart(2, "0"), start: start, end: end, year: yearText, name: name });
     }
   });
   return out;
@@ -231,7 +238,7 @@ function settingsRowsToColumns_(section, rows) {
   if (section === "venues") return [rows.map((r) => r.code), rows.map((r) => r.name)];
   if (section === "units" || section === "statuses") return [rows.map((r) => r.name)];
   if (section === "admins") return [rows.map((r) => r.email), rows.map((r) => r.name)];
-  return [rows.map((r) => r.month), rows.map((r) => r.start), rows.map((r) => r.end)];
+  return [rows.map((r) => r.month), rows.map((r) => r.start), rows.map((r) => r.end), rows.map((r) => r.year), rows.map((r) => r.name)];
 }
 
 function settingsSummary_(section, rows) {

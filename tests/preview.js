@@ -52,6 +52,10 @@ const DATA = {
   tvWeek: g.getPublicData('tvWeek'),
   adminMonth: as(ADMIN, () => g.adminReadMonth(month)),
   statusList: as(ADMIN, () => g.readSpecialStatusList()),
+  publicHolidays: (() => {
+    const y = new Date().getFullYear() + 1, on = (md, name, states, tentative) => ({ date: y + '-' + md, name, states: states || [], tentative: !!tentative });
+    return [on('02-01', '联邦直辖区日', ['Kuala Lumpur']), on('02-06', '农历新年（初一）'), on('03-10', '开斋节（第一天）', [], true), on('03-26', '耶稣受难日', ['Sabah']), on('08-31', '国庆日'), on('12-25', '圣诞节')];
+  })(),
   settings: as(OWNER, () => g.getSystemSettings()),
 };
 
@@ -72,6 +76,8 @@ const MOCK = `<script>
       case 'adminReadMonth': return D.adminMonth.filter(function (r) { return r.使用日期.slice(0, 7) === args[0]; });
       case 'readSpecialStatusList': return D.statusList.filter(function (r) { return !args[0] || r.date.slice(0, 7) === args[0]; });
       case 'getSystemSettings': return D.settings;
+      case 'fetchPublicHolidays': return D.publicHolidays.filter(function (h) { return h.date.slice(0, 4) === String(args[0]); });
+      case 'saveSystemSettingsSection': return { success: true, rows: args[1], stamp: 'x' };
       case 'getWebAppUrl': return 'https://script.google.com/a/macros/test.tjhs/s/PREVIEW/exec';
       default: return { success: true, count: 0 };
     }

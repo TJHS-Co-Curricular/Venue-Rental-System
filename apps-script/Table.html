@@ -113,6 +113,29 @@
       gap: 8px;
     }
 
+    /* ‹ › 今天：跟日历的切换列一样；已经在这个月时「今天」变灰 */
+    .month-nav {
+      font-size: 18px;
+      line-height: 1;
+      padding: 2px 12px 5px;
+    }
+
+    #monthPickerCard .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
+    }
+
+    #monthPickerCard .btn-primary:hover {
+      background: var(--accent-ink);
+      border-color: var(--accent-ink);
+    }
+
+    #monthPickerCard .btn-primary:disabled {
+      background: var(--muted);
+      border-color: var(--muted);
+    }
+
     /* 🏢 只看某个单位：选了单位时选单变蓝底，提醒现在只显示一部分 */
     #unitFilter {
       width: auto;
@@ -578,11 +601,15 @@
         <div class="page-title">
           🏛️ 场地借用表 <span class="sub">总表视图 · 公众浏览</span>
         </div>
-        <div class="month-picker-card" id="monthPickerCard" style="display:inline-flex; width:auto;">
-          <label class="fw-bold text-nowrap m-0" style="font-size:13px;">📅 切换月份</label>
-          <select id="yearSelect" class="form-select form-select-sm" style="width:90px;"
+        <div class="month-picker-card" id="monthPickerCard" style="display:inline-flex; width:auto; flex-wrap:wrap;">
+          <div class="btn-group btn-group-sm">
+            <button type="button" class="btn btn-primary month-nav" id="prevMonthBtn" title="上个月" aria-label="上个月">‹</button>
+            <button type="button" class="btn btn-primary month-nav" id="nextMonthBtn" title="下个月" aria-label="下个月">›</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary text-nowrap" id="thisMonthBtn" title="回到这个月">今天</button>
+          <select id="yearSelect" class="form-select form-select-sm" style="width:100px;"
             onchange="handleYearMonthChange()"></select>
-          <select id="monthSelect" class="form-select form-select-sm" style="width:75px;"
+          <select id="monthSelect" class="form-select form-select-sm" style="width:84px;"
             onchange="handleYearMonthChange()"></select>
           <input type="hidden" id="monthPicker">
           <select id="unitFilter" class="form-select form-select-sm ms-2" aria-label="只看某个单位">
@@ -684,7 +711,7 @@
     let specialStatusColorList = []; // 🚧 [{name, color}]，来自《特殊状态》表 A 列的手动列出+上色，图例用
     let specialStatusList = []; // 🚧 当月的特殊状态标记 [{venueCode, venueName, status, color, date}]
     let specialStatusIndex = new Map(); // 🚧 日期+场地 -> 特殊状态数组的索引，跟 recordIndex 是同一个思路
-    let holidaySettings = []; // 🏖️ [{month, start, end}]，来自《系统设定》表的假期设定（每年通用，不分年份）
+    let holidaySettings = []; // 🏖️ [{month, start, end, year?, name?}]，来自《系统设定》表的假期设定（没有 year = 每年通用）
     const weekdaysMap = ['日', '一', '二', '三', '四', '五', '六'];
     const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i; // 防呆：只接受标准 6 位色码，其他一律当作没设色处理
     const TOTAL_LOADS = 5; // 页面初始要并行等待的 5 个异步请求：场地列表 / 单位颜色映射 / 特殊状态类型 / 假期设定 / 当月记录(含特殊状态标记)
@@ -825,8 +852,7 @@
       const now = new Date();
       const pad = n => String(n).padStart(2, '0');
       const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-      const daysInMonth = new Date(year, month, 0).getDate();
-      const holidayDays = getHolidayDaysForMonth(monthNum, daysInMonth);
+      const holidayDays = vrHolidayDays(holidaySettings, year, monthNum);
 
       // 同一类活动（同礼堂 + 同活动名称 + 同单位；特殊状态 = 同礼堂 + 同状态）合并成一项，
       // 日期写成范围（01/01/2027-16/01/2027），不再每天重复列一次
@@ -1037,24 +1063,11 @@
     }
     window.addEventListener('resize', fitMatrixHeight);
 
-    // 🏖️ 算出某个月（monthNum 1~12）里哪几天是假期，回传 Set<日>；超过当月天数的日子会被截掉
-    // （例如假期设定写 02 | 25 | 31，二月只会算到 28/29 号）
-    function getHolidayDaysForMonth(monthNum, daysInMonth) {
-      const days = new Set();
-      holidaySettings.forEach(h => {
-        if (Number(h.month) !== monthNum) return;
-        const from = Math.max(1, Number(h.start));
-        const to = Math.min(daysInMonth, Number(h.end));
-        for (let d = from; d <= to; d++) days.add(d);
-      });
-      return days;
-    }
-
     // 🏖️ "🏖️ 假期："图例：把当月的假期日子合并成连续区段显示（例如 05/10-14/10），没有假期就整行隐藏
     function renderHolidayLegend(monthNum, holidayDays) {
       const row = document.getElementById('holidayLegendRow');
       const container = document.getElementById('holidayLegendChips');
-      const sorted = Array.from(holidayDays).sort((a, b) => a - b);
+      const sorted = Array.from(holidayDays.keys()).sort((a, b) => a - b);
       if (sorted.length === 0) {
         row.classList.add('d-none');
         container.innerHTML = '';
@@ -1100,13 +1113,47 @@
         if (m === selectedMonthNum) opt.selected = true;
         monthSelect.appendChild(opt);
       }
+      updateMonthNav();
     }
+
+    // ‹ › 今天（跟日历一样，维护者提出 2026-12-27）：改选单的值再走原本的换月流程
+    function goToMonth(year, monthNum) {
+      const d = new Date(year, monthNum - 1, 1);
+      const yearSelect = document.getElementById('yearSelect');
+      const y = String(d.getFullYear());
+      if (!Array.from(yearSelect.options).some(o => o.value === y)) return; // 超出可选的年份
+      yearSelect.value = y;
+      document.getElementById('monthSelect').value = String(d.getMonth() + 1).padStart(2, '0');
+      handleYearMonthChange();
+    }
+
+    function shiftMonth(delta) {
+      goToMonth(Number(document.getElementById('yearSelect').value), Number(document.getElementById('monthSelect').value) + delta);
+    }
+
+    function updateMonthNav() {
+      const yearSelect = document.getElementById('yearSelect');
+      const y = Number(yearSelect.value), m = Number(document.getElementById('monthSelect').value);
+      const years = Array.from(yearSelect.options).map(o => Number(o.value));
+      const now = new Date();
+      document.getElementById('prevMonthBtn').disabled = m === 1 && y === Math.min(...years);
+      document.getElementById('nextMonthBtn').disabled = m === 12 && y === Math.max(...years);
+      document.getElementById('thisMonthBtn').disabled = y === now.getFullYear() && m === now.getMonth() + 1;
+    }
+
+    document.getElementById('prevMonthBtn').addEventListener('click', () => shiftMonth(-1));
+    document.getElementById('nextMonthBtn').addEventListener('click', () => shiftMonth(1));
+    document.getElementById('thisMonthBtn').addEventListener('click', () => {
+      const now = new Date();
+      goToMonth(now.getFullYear(), now.getMonth() + 1);
+    });
 
     // 年/月下拉选单一改动，拼回 "yyyy-MM" 存进隐藏栏位 #monthPicker（其余逻辑都读这个值，不用改）
     function handleYearMonthChange() {
       const year = document.getElementById('yearSelect').value;
       const month = document.getElementById('monthSelect').value;
       document.getElementById('monthPicker').value = `${year}-${month}`;
+      updateMonthNav();
       onMonthChange();
     }
 
@@ -1244,8 +1291,8 @@
 
       const [year, month] = selectedMonth.split('-');
       const daysInMonth = new Date(year, month, 0).getDate();
-      // 🏖️ 这个月哪几天是假期（假期设定每年通用，所以只看月份，不看年份）
-      const holidayDays = getHolidayDaysForMonth(parseInt(month, 10), daysInMonth);
+      // 🏖️ 这个月哪几天是假期（没有年份的设定 = 每年通用）
+      const holidayDays = vrHolidayDays(holidaySettings, year, month);
       renderHolidayLegend(parseInt(month, 10), holidayDays);
 
       // 🆕 找出"今天"是几号（只有在浏览的月份正好是本月时才会命中），方便在矩阵里高亮整列
@@ -1277,7 +1324,7 @@
         if (isToday) headClass += ' today-header';
         else if (isHoliday) headClass += ' holiday-header';
         else if (isWeekend) headClass += ' weekend-header';
-        const headTitle = isHoliday ? ' title="🏖️ 假期"' : '';
+        const headTitle = isHoliday ? ` title="🏖️ ${escapeHtml(holidayDays.get(d))}"` : '';
         headHtml += `<th class="${headClass}"${headTitle}>${d}<br>${weekdaysMap[dayOfWeek]}</th>`;
       }
       thead.innerHTML = headHtml;

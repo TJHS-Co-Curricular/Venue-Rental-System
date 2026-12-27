@@ -334,6 +334,49 @@ function freshEnv(opts) {
   ok('设定：有操作日志', ss.getSheetByName('操作日志').rows().some(x => x[1] === '修改系统设定'));
 }
 
+/* ===== 5b. 假期分年份、从网上抓公共假期（维护者定 2026-12-27，R-HD-06） ===== */
+{
+  const env = freshEnv();
+  const { g, as, ss } = env;
+  const ev = (d, name, desc) => `BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:${d}\r\nDESCRIPTION:${desc}\r\nSUMMARY:${name}\r\nEND:VEVENT\r\n`;
+  const ics = 'BEGIN:VCALENDAR\r\n' + [
+    ev('20270310', 'Hari Raya Puasa (tentative)', 'Public holiday\\nDate is tentative and may change.'),
+    ev('20270201', 'Federal Territory Day (regional holiday)', 'Public holiday in Kuala Lumpur\\, Labu\r\n an\\, Putrajaya'),
+    ev('20270214', "Valentine's Day", 'Observance\\nTo hide observances'),
+    ev('20270202', 'Day off for Thaipusam (regional holiday)', 'Public holiday in Kuala Lumpur'),
+    ev('20270303', 'Test Unknown Day', 'Public holiday'),
+    ev('20260831', "Malaysia's National Day", 'Public holiday'),
+  ].join('') + 'END:VCALENDAR';
+  env.state.fetch = () => ({ code: 200, text: ics });
+  const got = as(ADMIN, () => g.fetchPublicHolidays(2027));
+  ok('公共假期：只要那一年、去掉普通节日、照日期排', got.map(h => h.date).join() === '2027-02-01,2027-02-02,2027-03-03,2027-03-10', got);
+  ok('公共假期：州属、中文名、补假、未定、没对照的留英文', got[0].name === '联邦直辖区日' && got[0].states.join() === 'Kuala Lumpur,Labuan,Putrajaya' &&
+    got[1].name === '大宝森节补假' && got[2].name === 'Test Unknown Day' && got[3].states.length === 0 && got[3].tentative && !got[0].tentative, got);
+  throws('公共假期：只给管理员', () => as(NOBODY, () => g.fetchPublicHolidays(2027)), /权限不足/);
+  throws('公共假期：年份不对', () => as(ADMIN, () => g.fetchPublicHolidays('x')), /年份不对/);
+  env.state.fetch = () => ({ code: 503, text: '' });
+  throws('公共假期：网站有问题要讲清楚', () => as(ADMIN, () => g.fetchPublicHolidays(2027)), /抓不到公共假期.*503/);
+  env.state.fetch = null;
+  throws('公共假期：连不上网要讲清楚', () => as(ADMIN, () => g.fetchPublicHolidays(2027)), /抓不到公共假期/);
+
+  const old = g.getPublicData('holidays');
+  ok('假期：旧表格（没有年份、名称栏）照旧是每年通用', JSON.stringify(old) === JSON.stringify([{ month: 12, start: 1, end: 31 }]), old);
+  const sec = as(ADMIN, () => g.getSystemSettings()).sections.holidays;
+  const rows = sec.rows.concat([{ month: '3', start: '10', end: '10', year: '2027', name: '开斋节（第一天）' }]);
+  as(ADMIN, () => g.saveSystemSettingsSection('holidays', rows, sec.stamp));
+  const now = g.getPublicData('holidays');
+  ok('假期：保存年份和名称，旧的一笔不变', now.length === 2 && !('year' in now[0]) && now[1].year === 2027 && now[1].month === 3 && now[1].name === '开斋节（第一天）', now);
+  const head = ss.getSheetByName('系统设定').data[0];
+  ok('假期：新栏加在最右边，原本的标题不动', head.slice(0, 9).join() === '场地编号,场地名称,单位,管理员邮箱,管理员姓名,假期设定(月),开始(日期),结束(日期),特殊状态' && head.slice(9, 11).join() === '假期年份,假期名称', head);
+  const s2 = as(ADMIN, () => g.getSystemSettings()).sections.holidays;
+  throws('假期：年份格式不对就拒绝', () => as(ADMIN, () => g.saveSystemSettingsSection('holidays', [{ month: '3', start: '1', end: '', year: '27' }], s2.stamp)), /年份要填 4 位数/);
+
+  const themeJs = read('Theme.html').match(/function vrHolidayDays[\s\S]*?\n}\n/)[0];
+  const days = new Function(themeJs + 'return vrHolidayDays;')();
+  ok('假期：网页只在那一年显示，每年通用的照旧', days(now, 2027, 3).get(10) === '开斋节（第一天）' && days(now, 2028, 3).size === 0 && days(now, 2026, 12).size === 31 && days(now, '2030', '12').get(31) === '假期');
+  ok('假期：超过当月天数会截掉', Array.from(days([{ month: 2, start: 25, end: 31 }], 2027, 2).keys()).join() === '25,26,27,28');
+}
+
 /* ===== 6. 公开资料只经过 getPublicData（白名单），不给 email ===== */
 {
   const env = freshEnv();

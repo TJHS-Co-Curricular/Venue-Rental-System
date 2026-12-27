@@ -492,23 +492,18 @@
       return el;
     }
 
-    // 🏖️ 判断某一天（"yyyy-MM-dd"）是不是假期：假期设定每年通用，只比对月份跟日期
-    function isHolidayDate(holidays, dateStr) {
-      if (!holidays || holidays.length === 0) return false;
-      const parts = dateStr.split('-');
-      const m = Number(parts[1]);
-      const d = Number(parts[2]);
-      return holidays.some(function (h) {
-        return Number(h.month) === m && d >= Number(h.start) && d <= Number(h.end);
-      });
+    // 🏖️ 某一天（"yyyy-MM-dd"）的假期名称；不是假期回传 ''
+    function holidayNameOf(holidays, dateStr) {
+      const parts = dateStr.split('-').map(Number);
+      return vrHolidayDays(holidays, parts[0], parts[1]).get(parts[2]) || '';
     }
 
-    function makeDayHead(dateStr, isToday, isHoliday) {
+    function makeDayHead(dateStr, isToday, holidayName) {
       const parts = dateStr.split('-');
       const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
       const el = document.createElement('div');
-      el.className = 'day-head' + (isHoliday ? ' is-holiday' : '') + (isToday ? ' is-today' : '');
-      if (isHoliday) el.title = '🏖️ 假期';
+      el.className = 'day-head' + (holidayName ? ' is-holiday' : '') + (isToday ? ' is-today' : '');
+      if (holidayName) el.title = '🏖️ ' + holidayName;
       el.innerHTML =
         '<span class="wd">星期' + WEEKDAY_LABELS[(d.getDay() + 6) % 7] + '</span>' +
         '<span class="dt">' + Number(parts[1]) + '/' + Number(parts[2]) + '</span>';
@@ -560,7 +555,7 @@
       // 表头：左上角空白 + 7 天
       grid.appendChild(makeCornerHead());
       data.days.forEach(function (dateStr) {
-        grid.appendChild(makeDayHead(dateStr, dateStr === todayStr, isHolidayDate(data.holidays, dateStr)));
+        grid.appendChild(makeDayHead(dateStr, dateStr === todayStr, holidayNameOf(data.holidays, dateStr)));
       });
 
       // 时间轴 + 7 天的格子区，每一列都一样高：SLOT_COUNT * ROW_H
@@ -573,7 +568,7 @@
       data.days.forEach(function (dateStr) {
         const dayCol = document.createElement('div');
         dayCol.className = 'day-col' + (dateStr === todayStr ? ' is-today' : '') +
-          (isHolidayDate(data.holidays, dateStr) ? ' is-holiday' : '');
+          (holidayNameOf(data.holidays, dateStr) ? ' is-holiday' : '');
         dayCol.style.height = bodyHeight + 'px';
         dayCol.dataset.date = dateStr;
 

@@ -133,10 +133,10 @@ function writeExportMonthSheet_(sheet, year, month, records, statuses, venues, c
   const cols = 2 + days;
   const monthKey = year + "-" + String(month).padStart(2, "0");
 
-  // 假期（每年通用的月/日设定）
+  // 假期（没有年份 = 每年通用）
   const holidayDays = new Set();
   cfg.holidays.forEach((h) => {
-    if (Number(h.month) !== month) return;
+    if (Number(h.month) !== month || (h.year && Number(h.year) !== year)) return;
     for (let d = Math.max(1, h.start); d <= Math.min(days, h.end); d++) holidayDays.add(d);
   });
   const dayInfo = [];

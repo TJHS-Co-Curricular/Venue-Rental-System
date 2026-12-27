@@ -366,12 +366,10 @@
       const cur = new Date(startDateStr + 'T00:00:00');
       const end = new Date(endDateStr + 'T00:00:00');
       while (cur <= end) {
-        const m = cur.getMonth() + 1;
-        const d = cur.getDate();
-        const isHoliday = holidays.some(h => Number(h.month) === m && d >= Number(h.start) && d <= Number(h.end));
-        if (isHoliday) {
+        const name = vrHolidayDays(holidays, cur.getFullYear(), cur.getMonth() + 1).get(cur.getDate());
+        if (name) {
           events.push({
-            title: '🏖️ 假期',
+            title: '🏖️ ' + name,
             start: formatLocalDate(cur),
             allDay: true,
             display: 'background',

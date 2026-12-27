@@ -162,6 +162,7 @@ function makeEnv(opts) {
       computeDigest: (alg, s) => Array.from(require('crypto').createHash('md5').update(String(s)).digest()).map(b => (b > 127 ? b - 256 : b)),
       DigestAlgorithm: { MD5: 'MD5' }, Charset: { UTF_8: 'UTF_8' },
     },
+    UrlFetchApp: { fetch: url => { if (!state.fetch) throw new Error('测试：没有网络'); const r = state.fetch(url); return { getResponseCode: () => r.code, getContentText: () => r.text }; } },
     LockService: { getScriptLock: () => ({ waitLock() { if (state.locked) throw new Error('锁住了'); state.locked = true; }, tryLock() { return !state.locked && (state.locked = true); }, releaseLock() { state.locked = false; } }) },
     CacheService: { getScriptCache: () => ({
       get: k => (state.cache.has(k) ? state.cache.get(k) : null),
