@@ -328,7 +328,7 @@ function ensureSpareRow_(sheet) {
 // 没填就只显示 email。
 // ⚠️ 以前是用 People API 读 "people/me"，但网页应用是"以部署者身份执行"，"me" 永远是
 // 拥有者本人——结果其他管理员留空时，全部被填成拥有者的名字。改成查管理员名单后就没这个问题，
-// 也不再需要 People API 这个进阶服务。
+// 现在的 People API 只按邮箱查通讯录（SettingsData.gs 的 directoryName_），不要改回 "people/me"。
 function getCurrentUserDisplayLabel_(operatorEmail) {
   const email = String(operatorEmail || Session.getActiveUser().getEmail() || "").trim();
   if (!email) return "未知使用者";

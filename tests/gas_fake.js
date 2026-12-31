@@ -174,6 +174,8 @@ function makeEnv(opts) {
       remove: k => state.cache.delete(k),
     }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in state.props ? state.props[k] : null), setProperty: (k, v) => { state.props[k] = String(v); }, deleteProperty: k => { delete state.props[k]; }, getKeys: () => Object.keys(state.props) }) },
+    // state.directory = { 邮箱: 姓名 }；没有 = 查不到通讯录。照真的一样是前缀搜寻
+    People: { People: { searchDirectoryPeople: q => { state.dirReads = (state.dirReads || 0) + 1; if (!state.directory) throw new Error('测试：没有通讯录'); return { people: Object.keys(state.directory).filter(e => e.startsWith(q.query.slice(0, 3))).map(e => ({ names: [{ displayName: state.directory[e] }], emailAddresses: [{ value: e }] })) }; } } },
     MailApp: { sendEmail: m => { if (state.mailError) throw new Error(state.mailError); state.mails.push(m); }, getRemainingDailyQuota: () => 1500 },
     CalendarApp: { getCalendarById: id => state.calendars[id] || null, getDefaultCalendar: () => ({}) },
     ScriptApp: {

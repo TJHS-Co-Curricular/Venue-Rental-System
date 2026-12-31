@@ -6,6 +6,7 @@
   <title>场地借用表 · 管理员</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <?!= include_('Theme'); ?>
+  <?!= include_('Busy'); ?>
   <style>
     body {
       padding-top: 20px;
@@ -2259,24 +2260,28 @@
         document.getElementById('matrixBody').innerHTML =
           '<tr><td class="text-muted text-center py-4 px-4">正在读取这个月的借用记录...</td></tr>';
       }
-      google.script.run
-        .withSuccessHandler(function (records) {
-          if (mySeq !== matrixRequestSeq) return;
-          matrixRecords = records || [];
-          matrixLoaded = true;
-          matrixLoadError = '';
-          matrixNoteReady = true;
-          updateMatrixNote();
-          renderAdminMatrix();
-        })
-        .withFailureHandler(function (err) {
-          if (mySeq !== matrixRequestSeq) return;
-          matrixLoaded = true;
-          matrixLoadError = '⚠️ 这个月的借用记录读取失败：' + formatOpError(err);
-          setMatrixNote('');
-          renderAdminMatrix();
-        })
-        .adminReadMonth(monthKey);
+      // 写入后的背景刷新（silent）不盖载入中遮罩（Busy.html）
+      const send = () => {
+        google.script.run
+          .withSuccessHandler(function (records) {
+            if (mySeq !== matrixRequestSeq) return;
+            matrixRecords = records || [];
+            matrixLoaded = true;
+            matrixLoadError = '';
+            matrixNoteReady = true;
+            updateMatrixNote();
+            renderAdminMatrix();
+          })
+          .withFailureHandler(function (err) {
+            if (mySeq !== matrixRequestSeq) return;
+            matrixLoaded = true;
+            matrixLoadError = '⚠️ 这个月的借用记录读取失败：' + formatOpError(err);
+            setMatrixNote('');
+            renderAdminMatrix();
+          })
+          .adminReadMonth(monthKey);
+      };
+      if (silent) Busy.quiet(send); else send();
     }
 
     function buildMatrixIndexes() {

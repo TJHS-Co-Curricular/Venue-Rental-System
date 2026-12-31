@@ -6,6 +6,7 @@
   <title>场地借用表 · 总表</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <?!= include_('Theme'); ?>
+  <?!= include_('Busy'); ?>
   <style>
     :root {
       --sticky-col1-w: 120px; /* 矩阵「场地」栏（编号 + 名称）的固定宽度，宽屏幕放宽（见下方 @media） */
@@ -813,7 +814,7 @@
     function refreshMatrixSilently() {
       if (!initialRenderDone) return;
       if (document.getElementById('loadingOverlay').style.display === 'block') return;
-      loadRecordsForSelectedMonth(renderMatrix);
+      Busy.quiet(function () { loadRecordsForSelectedMonth(renderMatrix); }); // 背景刷新不盖载入中遮罩（Busy.html）
     }
 
     // 🎭 活动预告只看这三个礼堂。场地编号或名称"包含"其中一个名字就算（跟 Code.gs 的

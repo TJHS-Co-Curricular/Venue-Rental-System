@@ -84,7 +84,7 @@ function freshEnv(opts) {
   ok('外观：网页组件里不写死颜色（只在 Theme.html）', !hard.length, hard);
   const OLD = /var\(--(ink|page-bg|panel-bg|header-bg|grid-line|grid-line-soft|accent-dark)\)/;
   ok('外观：不再用旧的颜色变量名字', htmlFiles.every(f => !OLD.test(read(f))), htmlFiles.filter(f => OLD.test(read(f))));
-  ok('外观：每页都载入 Theme', htmlFiles.filter(f => f !== 'Theme.html').every(f => /include_\('Theme'\)/.test(read(f))));
+  ok('外观：每页都载入 Theme', htmlFiles.filter(f => f !== 'Theme.html' && f !== 'Busy.html').every(f => /include_\('Theme'\)/.test(read(f))));
   // 本项目例外（CLAUDE.md）：Bootstrap 5.3.0、FullCalendar 6.1.8 从 jsdelivr 读，版本固定；其他外网资源一律不准
   const CDN_OK = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(bootstrap@5\.3\.0|fullcalendar@6\.1\.8|@fullcalendar\/core@6\.1\.8)\//;
   const ext = []; htmlFiles.forEach(f => { for (const m of read(f).matchAll(/<(?:script|link)[^>]+(?:src|href)="(https?:[^"]+)"/g)) if (!CDN_OK.test(m[1])) ext.push(f + ' ' + m[1]); });
@@ -427,6 +427,7 @@ function freshEnv(opts) {
   const fnNames = new Set(env.names);
   // 从 google.script.run 往后读，括号外的「.名字(」就是这一串的方法；遇到括号外的 ; 结束
   const called = f => {
+    if (f === 'Busy.html') return [];   // 共用的载入中遮罩：只是包住 google.script.run，不叫后端
     const s = read(f), out = new Set();
     for (const m of s.matchAll(/google\.script\.run/g)) {
       let depth = 0, quote = '';
@@ -596,6 +597,21 @@ function freshEnv(opts) {
   throws('电邮：收件人格式不对整批不写', () => save([{ email: 'a@test.tjhs, b@test.tjhs', name: '' }]), /邮箱格式/);
   throws('电邮：不是管理员不能改名单', () => save([], NOBODY), /权限不足/);
   save([{ email: 'X1@test.tjhs', name: '测试甲' }, { email: 'x2@test.tjhs', name: '' }]);
+  const rowsNow = () => as(ADMIN, () => g.getSystemSettings()).sections.notifyEmails.rows;
+  ok('通讯录：查不到就用手填的姓名，不报错', rowsNow()[0].name === '测试甲' && !rowsNow()[0].auto && as(ADMIN, () => g.lookupDirectoryName('x1@test.tjhs')) === '');
+  state.directory = { 'x11@test.tjhs': '别人', 'x1@test.tjhs': '通讯录甲' };
+  ok('通讯录：按邮箱查，邮箱要完全相同才算；大小写不分', as(ADMIN, () => g.lookupDirectoryName(' X1@test.tjhs')) === '通讯录甲' && as(ADMIN, () => g.lookupDirectoryName('x2@test.tjhs')) === '');
+  const reads = state.dirReads; ok('通讯录：打开页面就看到通讯录的姓名，6 小时内不重查', rowsNow()[0].name === '通讯录甲' && rowsNow()[0].auto === true && state.dirReads === reads);
+  const sv = save([{ email: 'X1@test.tjhs', name: '乱填' }, { email: 'x2@test.tjhs', name: '手填乙' }]);
+  ok('通讯录：保存时以通讯录为准，查不到才用手填的', sv.rows[0].name === '通讯录甲' && sv.rows[1].name === '手填乙' && env.ss.getSheetByName('系统设定').rows().some(r => r.includes('通讯录甲')), sv.rows);
+  ok('通讯录：保存后可以接着再保存（不会误判别人改过）', as(ADMIN, () => g.saveSystemSettingsSection('notifyEmails', sv.rows, sv.stamp)).success);
+  throws('通讯录：不是管理员不能查', () => as(NOBODY, () => g.lookupDirectoryName('x1@test.tjhs')), /权限不足/);
+  {
+    const aj = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps-script', 'appsscript.json'), 'utf8')), src = codeFiles.map(read).join('\n');
+    const need = { SpreadsheetApp: 'spreadsheets', getUi: 'script.container.ui', getActiveUser: 'userinfo.email', UrlFetchApp: 'script.external_request', newTrigger: 'script.scriptapp', MailApp: 'script.send_mail', CalendarApp: 'calendar', 'People.People': 'directory.readonly' };
+    ok('规矩：用到的 Google 服务都列在 appsscript.json 的权限里', Object.keys(need).every(k => src.includes(k) && aj.oauthScopes.includes('https://www.googleapis.com/auth/' + need[k])) && !/DriveApp|GmailApp|DocumentApp|AdminDirectory\./.test(src));
+    ok('规矩：People 进阶服务有打开；网页访问设定没变', aj.dependencies.enabledAdvancedServices[0].userSymbol === 'People' && aj.webapp.access === 'ANYONE_ANONYMOUS' && aj.webapp.executeAs === 'USER_DEPLOYING');
+  }
   state.now = at('2026-12-31T06:29:00'); tick(); ok('电邮：6:30 以前不寄', !state.mails.length);
   state.now = at('2026-12-31T06:30:00'); state.mailError = '额度用完'; tick();
   ok('电邮：寄不出去会记下原因', /额度用完/.test(as(ADMIN, () => g.getSystemSettings()).notify.digest.text) && !state.mails.length);
@@ -685,5 +701,42 @@ function freshEnv(opts) {
   ok('push.js：中版本 +1，三个文件一起改', p.to === '1.3.0' && /APP_VERSION = '1\.3\.0'/.test(p.config) && /## 1\.3\.0（2026-12-14）\n\n- 加了测试/.test(p.changelog) && /\*\*1\.3\.0\*\*/.test(p.readme), p);
 }
 
+
+/* ===== 载入中遮罩（维护者定 2026-12-31）：等后端时整页盖住、「载入中…」居中、按不到别的按钮 ===== */
+{
+  const BDIR = path.join(__dirname, '..', 'apps-script');
+  const bread = f => fs.readFileSync(path.join(BDIR, f), 'utf8');
+  const bok = (name, cond, info) => { if (cond) pass++; else { fail++; fails.push(name + (info !== undefined ? '  → ' + JSON.stringify(info).slice(0, 300) : '')); } };
+  const busy = bread('Busy.html');
+  const pages = fs.readdirSync(BDIR).filter(f => f.endsWith('.html') && /<!DOCTYPE html>/i.test(bread(f)) && !/* 没人操作的电视看板 */['TVBoard.html'].includes(f));
+  bok('载入中遮罩：每个网页都 include_(\'Busy\')', pages.length > 0 && pages.every(f => /include_\('Busy'\)/.test(bread(f))), pages.filter(f => !/include_\('Busy'\)/.test(bread(f))));
+  bok('载入中遮罩：整页盖住，「载入中…」上下左右居中', /#busyMask \{ position: fixed; inset: 0;[^}]*align-items: center; justify-content: center;/.test(busy) && busy.includes('载入中…'));
+  bok('载入中遮罩：键盘也挡（Tab / Enter 按不到下面的按钮）', /addEventListener\('keydown', stopKey, true\)/.test(busy));
+  // 用假的 google.script.run 跑一次：送出就挡，回来（成功或失败）才拿掉；几个同时在等，全部回来才拿掉；quiet 不挡
+  const timers = [], calls = [];
+  const mkEl = () => { const c = new Set(); return { classList: { add: (...a) => a.forEach(x => c.add(x)), remove: (...a) => a.forEach(x => c.delete(x)), contains: x => c.has(x) }, setAttribute() {}, innerHTML: '' }; };
+  let maskEl = null;
+  const runner = st => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => runner(Object.assign({}, st, { ok: f })) : k === 'withFailureHandler' ? f => runner(Object.assign({}, st, { bad: f })) : k === 'withUserObject' ? u => runner(Object.assign({}, st, { u })) : typeof k === 'string' ? (...a) => { calls.push(Object.assign({ fn: k, args: a }, st)); } : undefined });
+  const bctx = { Proxy, google: { script: { run: runner({}) } }, getComputedStyle: () => ({ display: 'none' }),
+    setTimeout: (f, ms) => { timers.push({ f, ms }); return timers.length; }, clearTimeout: id => { if (timers[id - 1]) timers[id - 1].f = () => {}; },
+    document: { body: { appendChild: el => { maskEl = el; } }, documentElement: {}, activeElement: null, addEventListener() {}, querySelectorAll: () => [], contains: () => false, createElement: mkEl } };
+  bctx.window = bctx;
+  const vm = require('vm');
+  vm.createContext(bctx);
+  vm.runInContext(/<script>([\s\S]*)<\/script>/.exec(busy)[1], bctx);
+  const tick = () => { for (const t of timers.splice(0)) if (t.ms <= 1000) t.f(); };
+  const on = () => !!maskEl && maskEl.classList.contains('on'), shown = () => !!maskEl && maskEl.classList.contains('show');
+  const got = [];
+  bctx.google.script.run.withSuccessHandler((v, u) => got.push(v + '/' + u)).withUserObject(7).apiA(1);
+  tick();
+  bok('载入中遮罩：送出就盖住、显示「载入中…」', on() && shown() && calls.length === 1 && calls[0].args[0] === 1);
+  bctx.google.script.run.withFailureHandler(e => got.push('错:' + e)).apiB();
+  calls[0].ok('好', calls[0].u); tick();
+  bok('载入中遮罩：还有一个没回来，继续挡', on() && got[0] === '好/7');
+  calls[1].bad('x'); tick();
+  bok('载入中遮罩：全部回来（含失败）才拿掉，原本的回调照常', !on() && got[1] === '错:x');
+  bctx.Busy.quiet(() => bctx.google.script.run.apiC()); tick();
+  bok('载入中遮罩：Busy.quiet（背景刷新）不挡', !on() && calls.length === 3);
+}
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);
 if (fail) { console.log('\n失败：\n  ' + fails.join('\n  ')); process.exitCode = 1; }

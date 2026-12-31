@@ -38,7 +38,7 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
   Table.html         矩阵总表 + 活动预告（?page=table）
   Viewver.html       日历（?page=view）。文件名就是 Viewver（历史拼写），不要改
   TVBoard.html       电视看板（?page=tv）
-  appsscript.json    清单（没有写 oauthScopes，由 Google 自动判断；改了要重新授权）
+  appsscript.json    清单；oauthScopes 列出全部权限，用到新的 Google 服务一定要加（测试会查），改了要重新授权
 ```
 
 - 这些文件共享全局作用域：**不能有同名的顶层 `const`**，否则整个项目载入失败（测试会抓）。`Export.js` 的常量一律 `EXPORT_` 开头。`.js` 和 `.html` 不能同名。
@@ -74,7 +74,7 @@ node push.js "这次改了什么"           # 小版本 +1；--minor / --major /
 3. **文件名不能改**：`Viewver.html`（`PUBLIC_PAGES` 引用它）；`Code` / `Cleanup` / `Export` / `Menu` / `Admin` / `Settings` / `Table` / `TVBoard` / `Theme` 都被代码引用。
 4. **删除特殊状态不能用 `deleteRow()`**：同一行 A 栏的状态定义会一起被删掉。只能 `getRange(行, 3, 1, 8).deleteCells(ROWS)`。
 5. **「系统时间戳」是批次识别码**：同一次提交共享同一个值；修改、整批修改都沿用原值；新值由 `batchStamp_()` 产生（毫秒）。不要拿它做日期计算，也不要改格式。
-6. **特殊状态不能阻挡借用**（R-SS-03 ✅）。**公告来源不能改回 Google 文档**（R-AN-03 ✅）；不要加回 People API。
+6. **特殊状态不能阻挡借用**（R-SS-03 ✅）。**公告来源不能改回 Google 文档**（R-AN-03 ✅）。People API 只准按邮箱查姓名（`directoryName_`），不要用 `people/me`（永远是拥有者）。
 7. **借用记录清理是永久删除**（保留今年 + 去年，R-CU-02 ✅）。改 `CLEANUP_BOOKING_RETENTION_YEARS` 前先问维护者。
 8. 不要提交 `.clasp.json`。CDN 保持固定版本号，不要改成 `latest` 或不带版本的网址。
 
@@ -98,14 +98,14 @@ node push.js "这次改了什么"           # 小版本 +1；--minor / --major /
 | 页面路由 | `doGet()`：`PUBLIC_PAGES`（`view`/`table`/`tv`）直接回传；**其他任何 page 值**一律当管理端，先过 `checkAdminWhitelist_()` | `doGet` |
 | 公开资料（唯一出口） | `getPublicData(kind, …)`：`PUBLIC_DATA_KINDS` 白名单；只回传 `PUBLIC_RECORD_FIELDS` 的栏位，「填写人」经 `publicFiller_` 拿掉 email；月份 / 日期先检查格式，区间 ≤ 120 天 | `getPublicData` |
 | 公开但无害 | 不写入、不泄漏管理资讯 | `getWebAppUrl`（只回传网址）、`getTvBoardWeekData`（**过渡用**，转给 `getPublicData('tvWeek')`，给部署时还开着的旧电视看板；1.0.0 之后的下一个版本移除） |
-| 管理员 | 头 3 行 `requireAdmin_()`；会写入的整个包在 `withScriptLock_()` | `adminReadMonth`、`readBatch`、`readSpecialStatusList`、`createRecord`、`updateRecord`、`updateBatch`、`moveBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`getSystemSettings`、`getHolidayFeedStatus`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`sendTestDigest`、`saveCentralPermUrl`（另要拥有者）、`saveCalendarTarget`（另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者） |
+| 管理员 | 头 3 行 `requireAdmin_()`；会写入的整个包在 `withScriptLock_()` | `adminReadMonth`、`readBatch`、`readSpecialStatusList`、`createRecord`、`updateRecord`、`updateBatch`、`moveBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`getSystemSettings`、`getHolidayFeedStatus`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`sendTestDigest`、`lookupDirectoryName`、`saveCentralPermUrl`（另要拥有者）、`saveCalendarTarget`（另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者） |
 | 拥有者维护 | 头 3 行 `requireOwner_()`（只有拥有者本人在编辑器运行才成立） | `protectAllSheets`、`migrateAllSheetsToSplitTimeSchema`、`fixTimeColumnFormatting`、`clearConfigCache`、`cleanupOldBookingMonthSheets`、`installMonthlyCleanupTrigger`、`uninstallMonthlyCleanupTrigger` |
 | 定时触发器入口 | `isGenuineTriggerEvent_(e, 名称)` 比对 `e.triggerUid`，否则退回 `requireOwner_()`。**函数名不能改** | `cleanupOldTrashAndAuditLogs`、`venueTimerTick` |
 | 试算表菜单 | 第一行 `requireAdmin_()`；以**按的人**的身份执行，`requireOwner_()` 在菜单里挡不住其他编辑者，所以拥有者维护函数**不放进菜单** | `onOpen`、`menuExportYearMatrix`、`menuOpenPages`、`menuClearConfigCache`、`appMenuAuth`（拥有者按才会装定时器） |
 | 简易触发器 | 从浏览器呼叫传不进真正的表格范围，`try/catch` 安静跳过 | `onEdit` |
 | 私有 | **名字以 `_` 结尾**（含所有读表、写表、工具函数） | 其余全部 |
 
-- **统一权限**（全局规范 `lang-apps-script-permission.md`，代码 `venue`，`Central.js`）：Script Property `CENTRAL_PERM_URL` 有填 = 管理员只从应用中心读，最多 1 分钟生效（维护者定 2026-12-18，取代原本的「立即生效」）；读不到不退回旧名单，公开页面照常。用 `SpreadsheetApp.openById`，不用进阶服务（没写 oauthScopes，本来就有权限）。
+- **统一权限**（全局规范 `lang-apps-script-permission.md`，代码 `venue`，`Central.js`）：Script Property `CENTRAL_PERM_URL` 有填 = 管理员只从应用中心读，最多 1 分钟生效（维护者定 2026-12-18，取代原本的「立即生效」）；读不到不退回旧名单，公开页面照常。用 `SpreadsheetApp.openById`，不用进阶服务（`spreadsheets` 权限已经够用）。
 - `readAdminDirectory_()` 判断权限；`readAdminNames_()` 只用来显示「填写人」姓名（含已停用的人），不要混用。
 - 没接上时的白名单（《系统设定》【管理员邮箱】）**不能加缓存**：移除管理员要立即生效。拥有者永远在白名单内。
 - 新增公开函数前先想能不能加进 `PUBLIC_DATA_KINDS`；画面要多显示一样东西才把栏位加进 `PUBLIC_RECORD_FIELDS`。

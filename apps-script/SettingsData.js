@@ -152,6 +152,57 @@ function requireSettingsSheet_() {
   return sheet;
 }
 
+/**
+ * 按邮箱从学校通讯录查姓名（全局规范 lang-apps-script.md 第 8 节）；查到、查不到都记 6 小时。
+ * 查不到（校外邮箱、没开通讯录共享、还没授权、出错）回传 ''，不报错。只用来显示，不判断权限。
+ * 一定要按邮箱查：网页以部署者身份执行，people/me 永远是拥有者。
+ */
+function directoryName_(email) {
+  const key = String(email || "").trim().toLowerCase();
+  if (!key) return "";
+  try {
+    return directoryLookup_(key);
+  } catch (e) {
+    console.warn("查不到学校通讯录：" + e.message);
+    return "";
+  }
+}
+
+function directoryLookup_(email) {
+  const cache = CacheService.getScriptCache();
+  const cacheKey = configCacheKey_("dir|" + email);
+  const hit = cache.get(cacheKey);
+  if (hit) return JSON.parse(hit).name;
+  const res = People.People.searchDirectoryPeople({
+    query: email,
+    readMask: "names,emailAddresses",
+    sources: ["DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE"],
+  });
+  // query 是前缀搜寻，可能回传别人：再比对一次邮箱完全相同
+  const person = ((res && res.people) || []).find((p) =>
+    (p.emailAddresses || []).some((a) => String(a.value || "").toLowerCase() === email),
+  );
+  const found = person && person.names && person.names[0];
+  const name = found ? String(found.displayName || "").trim() : "";
+  cache.put(cacheKey, JSON.stringify({ name: name }), 21600);
+  return name;
+}
+
+/** 系统设定页：打完邮箱就查姓名给管理员核对 */
+function lookupDirectoryName(email) {
+  requireAdmin_();
+  return directoryName_(email);
+}
+
+// 通知收件人：姓名以通讯录为准，查不到才用表格里存的。auto = 通讯录查到的（网页锁住不用手填）
+function withDirectoryNames_(section, rows) {
+  if (section !== "notifyEmails") return rows;
+  return rows.map((r) => {
+    const name = directoryName_(r.email);
+    return name ? { email: r.email, name: name, auto: true } : r;
+  });
+}
+
 /** 系统设定页面：一次读出全部清单（管理员才能看） */
 function getSystemSettings() {
   requireAdmin_();
@@ -160,7 +211,7 @@ function getSystemSettings() {
   const sections = {};
   SETTINGS_SECTIONS.forEach((section) => {
     const rows = readSettingsSection_(sheet, cols, section);
-    sections[section] = { rows: rows, stamp: settingsStamp_(rows) };
+    sections[section] = { rows: withDirectoryNames_(section, rows), stamp: settingsStamp_(rows) };
   });
   const central = centralStatusForSettings_(sections);
   return {
@@ -293,7 +344,7 @@ function saveSystemSettingsSection(section, rows, stamp) {
   if (section === "admins" && centralUrl_()) {
     throw new Error("⛔ 本系统已接上统一权限，请到「联课处应用中心 › 系统设定 › 权限」改。");
   }
-  const clean = normalizeSettingsRows_(section, rows);
+  const clean = withDirectoryNames_(section, normalizeSettingsRows_(section, rows)); // 锁外面查通讯录
   if (section === "venues" && clean.length === 0) {
     throw new Error("⛔ 至少要留一个场地。");
   }
@@ -339,7 +390,7 @@ function saveSystemSettingsSection(section, rows, stamp) {
     logSpecialStatusAudit_("修改系统设定", operatorEmail, `${SETTINGS_SECTION_LABELS[section]}：${settingsSummary_(section, clean)}`);
 
     const saved = readSettingsSection_(sheet, settingsColumns_(sheet), section);
-    return { success: true, rows: saved, stamp: settingsStamp_(saved) };
+    return { success: true, rows: withDirectoryNames_(section, saved), stamp: settingsStamp_(saved) };
   });
 }
 

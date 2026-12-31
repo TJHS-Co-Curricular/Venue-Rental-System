@@ -137,6 +137,15 @@ function authReport_() {
     const bad = loadHolidayFeeds_(true).feeds.filter((f) => f.error);
     return bad.length ? "・ 假期订阅：" + bad.map((f) => f.name + "（" + f.error + "）").join("、") : "✔ 假期订阅：连得到";
   });
+  check("学校通讯录", () => {
+    let name = "";
+    try {
+      name = directoryLookup_(String(Session.getActiveUser().getEmail()).toLowerCase());
+    } catch (e) {
+      return "・ 学校通讯录：查不了，收件人姓名要手填（" + e.message + "）"; // 不影响其它功能，不当成失败
+    }
+    return name ? "✔ 学校通讯录：查得到（" + name + "）" : "・ 学校通讯录：查不到你的姓名（学校可能没开通讯录共享），收件人姓名要手填";
+  });
   check("寄信", () => "✔ 寄信：可以（今天还能寄给 " + MailApp.getRemainingDailyQuota() + " 人）");
   check("Google 日历", () => {
     const id = calendarId_();

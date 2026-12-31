@@ -6,6 +6,7 @@
   <title>系统设定 · 场地借用系统</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <?!= include_('Theme'); ?>
+  <?!= include_('Busy'); ?>
   <style>
     body {
       padding: 20px 0 60px;
@@ -310,8 +311,8 @@
       },
       {
         key: 'notifyEmails', label: '📧 通知与日历',
-        note: '<b>每天早上 6:30</b> 把大讲堂、大礼堂、伯才堂「今日 + 明日」的场地安排寄给下面这些邮箱，没有活动也会寄。清单空白 = 不寄。',
-        columns: [{ field: 'email', title: '收件邮箱', required: true }, { field: 'name', title: '姓名' }],
+        note: '<b>每天早上 6:30</b> 把大讲堂、大礼堂、伯才堂「今日 + 明日」的场地安排寄给下面这些邮箱，没有活动也会寄。清单空白 = 不寄。<b>姓名填邮箱后自动从学校通讯录取</b>，查不到才手填。',
+        columns: [{ field: 'email', title: '收件邮箱', required: true }, { field: 'name', title: '姓名', type: 'dirName' }],
         blank: () => ({ email: '', name: '' }),
       },
     ];
@@ -482,6 +483,10 @@
           html += '<td class="col-day"><input type="number" min="2000" max="2099" step="1" class="form-control" placeholder="每年" data-field="' + c.field + '" value="' + escapeHtml(v) + '"' + dis + '></td>';
         } else if (c.type === 'day') {
           html += '<td class="col-day"><input type="number" min="1" max="31" step="1" class="form-control" data-field="' + c.field + '" value="' + escapeHtml(v ? Number(v) : '') + '"' + dis + '></td>';
+        } else if (c.type === 'dirName') {
+          const hint = r.looking ? '查通讯录中…' : (r.email ? '通讯录查不到，请手填' : '填邮箱后自动显示');
+          html += '<td><input type="text" class="form-control" data-field="' + c.field + '" value="' + escapeHtml(v) + '" placeholder="' + hint + '"' +
+            (r.auto ? ' readonly title="从学校通讯录自动取"' : '') + dis + '></td>';
         } else {
           html += '<td><input type="text" class="form-control" data-field="' + c.field + '" value="' + escapeHtml(v) + '"' + dis + '></td>';
         }
@@ -525,6 +530,46 @@
 
     document.getElementById('tableBody').addEventListener('input', onCellChange);
     document.getElementById('tableBody').addEventListener('change', onCellChange);
+    document.getElementById('tableBody').addEventListener('change', function (e) {
+      if (current === 'notifyEmails' && e.target.dataset.field === 'email') {
+        lookupName(state[current].rows[Number(e.target.closest('tr[data-idx]').dataset.idx)]);
+      }
+    });
+
+    // 打完邮箱就从学校通讯录查姓名；查到就锁住，查不到才手填（保存时后端会再查一次）
+    function lookupName(row) {
+      const email = String(row.email || '').trim();
+      row.name = '';
+      delete row.auto;
+      const show = function (name) {
+        if (String(row.email || '').trim() !== email) return;   // 等的时候又改了邮箱
+        setLooking(row, false);
+        if (name) { row.name = name; row.auto = true; }
+        showName(row);
+      };
+      setLooking(row, !!email);
+      showName(row);
+      if (!email) return;
+      google.script.run.withSuccessHandler(show).withFailureHandler(function () { show(''); }).lookupDirectoryName(email);
+    }
+
+    // 不算进「有没有修改」的比较
+    function setLooking(row, on) {
+      Object.defineProperty(row, 'looking', { value: on, configurable: true, enumerable: false });
+    }
+
+    // 只换姓名那一格：整张表重画会打断正在打的下一格
+    function showName(row) {
+      if (current !== 'notifyEmails') return;
+      const idx = state[current].rows.indexOf(row);
+      const el = document.querySelector('#tableBody tr[data-idx="' + idx + '"] input[data-field="name"]');
+      if (!el) return;
+      const typing = !row.auto && !row.looking && el.value && !el.readOnly;
+      if (typing) row.name = el.value; else el.value = row.name;
+      el.readOnly = !!row.auto;
+      el.placeholder = row.looking ? '查通讯录中…' : (row.email ? '通讯录查不到，请手填' : '填邮箱后自动显示');
+      updateStatus();
+    }
 
     function onCellChange(e) {
       const el = e.target;

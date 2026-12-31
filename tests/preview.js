@@ -81,6 +81,7 @@ const MOCK = `<script>
       case 'getSystemSettings': return D.settings;
       case 'getHolidayFeedStatus': return D.feeds;
       case 'saveSystemSettingsSection': return { success: true, rows: args[1], stamp: 'x' };
+      case 'lookupDirectoryName': return /@test\.tjhs$/.test(args[0]) ? '测试老师' : '';
       case 'sendTestDigest': return { success: true, email: 'boss@test.tjhs' };
       case 'getWebAppUrl': return 'https://script.google.com/a/macros/test.tjhs/s/PREVIEW/exec';
       default: return { success: true, count: 0 };
