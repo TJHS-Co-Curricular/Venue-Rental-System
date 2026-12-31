@@ -52,6 +52,7 @@ function doGet(e) {
         "<p style='margin-top:20px;font-size:15px;'>您的谷歌账户：<b>" +
         escapeHtmlServer_(userEmail || "无法获取/未登录") +
         "</b> 不在管理员白名单中。</p>" +
+        centralProblemHtml_() +
         "<p class='hint'>※ 若您拥有管理权限，请联系系统拥有者在" +
         (centralUrl_() ? "「联课处应用中心 › 权限」" : "「⚙️ 系统设定」的管理员名单") + "里加上您的账号。</p>" +
         "</div>" + pageFooter_() + "</body></html>",
@@ -617,6 +618,7 @@ function createSpecialStatusEntries(payload) {
   });
 
   return withScriptLock_(() => {
+    assertYearsUnlocked_(dates);
     const sheet = getOrCreateSpecialStatusSheet_();
     const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
     const formattedFillDate = formatDateStr_(todayIso_());
@@ -780,6 +782,8 @@ function deleteSpecialStatusEntries(ids) {
     const block = readSpecialStatusRecordBlock_(sheet);
     const idSet = new Set(ids.map(String));
     const idIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("ID");
+    const dateIdx = SPECIAL_STATUS_RECORD_HEADERS.indexOf("使用日期");
+    assertYearsUnlocked_(block.data.filter((r) => idSet.has(String(r[idIdx]))).map((r) => r[dateIdx]));
     const auditRows = [];
     let deletedCount = 0;
     for (let i = block.data.length - 1; i >= 0; i--) {
@@ -1209,6 +1213,17 @@ function readRecordsForRange_(startDateStr, endDateStr) {
 // Apps Script 没有现成的方式让两边共用同一个 JS 常量，只能各自放一份、含义对齐即可。
 const TV_BOARD_VENUE_NAMES = ["大讲堂", "大礼堂", "伯才堂"];
 
+// 三个礼堂在《系统设定》里的 { code, name }，照 TV_BOARD_VENUE_NAMES 的顺序（电视看板、每日通知、日历共用）
+function majorHalls_() {
+  const allVenues = getVenuesFromSheet_();
+  return TV_BOARD_VENUE_NAMES.map(
+    (hallName) =>
+      allVenues.find((v) => v.code.indexOf(hallName) > -1 || v.name.indexOf(hallName) > -1) ||
+      // 《系统设定》里还没有这个场地：用名字兜底，只是永远没有借用记录，不会整个出错
+      { code: hallName, name: hallName },
+  );
+}
+
 // 电视看板一次把「这一周」三个场地要用到的资料全部算好再回传，前端只管照着画格子，
 // 不用自己再算日期区间、也不用额外呼叫好几次 google.script.run。
 function getTvBoardWeekData_() {
@@ -1240,15 +1255,7 @@ function getTvBoardWeekData_() {
 
     // 场地清单固定只留三大场所，且照 TV_BOARD_VENUE_NAMES 给的顺序排列（不是照《系统设定》
     // 表格里原本的行顺序），这样电视看板的版位每次开都固定在同样的位置
-    const allVenues = getVenuesFromSheet_();
-    const venues = TV_BOARD_VENUE_NAMES.map(function (hallName) {
-      const match = allVenues.find(function (v) {
-        return v.code.indexOf(hallName) > -1 || v.name.indexOf(hallName) > -1;
-      });
-      // 万一《系统设定》表格里还没有建这个场地（理论上不该发生），退回用名字本身兜底，
-      // 至少电视看板不会直接崩掉、只是那个场地永远显示没有借用记录
-      return match || { code: hallName, name: hallName };
-    });
+    const venues = majorHalls_();
     const venueCodeSet = new Set(
       venues.map(function (v) {
         return v.code;
@@ -1285,6 +1292,12 @@ function getTvBoardWeekData_() {
   } catch (err) {
     throw new Error(err.message);
   }
+}
+
+// 给人看的日期：2027-01-05 → 05.01.2027（维护者定 2026-12-30）。存进表格的仍用 formatDateStr_
+function showDate_(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : String(iso || "");
 }
 
 function formatDateStr_(dateStr) {
@@ -1540,7 +1553,7 @@ function findConflictInIndex_(index, venueCode, dateString, range, excludeId) {
 
 function conflictMessage_(venueCode, dateString, conflict, isEdit) {
   return (
-    `⛔ 场地时段冲突：【${venueCode}】在 ${formatDateStr_(dateString)} 已有借用记录「${conflict.event}」` +
+    `⛔ 场地时段冲突：【${venueCode}】在 ${showDate_(dateString)} 已有借用记录「${conflict.event}」` +
     `（${conflict.display}），与本次${isEdit ? "修改后" : "提交"}的时间重叠，请修改时间或更换场地后再${isEdit ? "保存" : "提交"}。`
   );
 }
@@ -1587,6 +1600,7 @@ function createRecord(record) {
   const filler = input.filler || getCurrentUserDisplayLabel_(operatorEmail);
 
   return withScriptLock_(() => {
+    assertYearsUnlocked_(dates);
     // 按月份分组：每个月份只读一次工作表
     const datesByMonth = new Map();
     dates.forEach((d) => {
@@ -1608,6 +1622,7 @@ function createRecord(record) {
     });
 
     // ✅ 第二步：确认无冲突后，每个月份工作表一次整批写入
+    calendarMark_(dates);
     const timestamp = batchStamp_();
     const formattedFillDate = formatDateStr_(todayIso_());
     const auditRows = [];
@@ -1690,6 +1705,7 @@ function batchDeleteRecords(ids, monthHints) {
 
     const trashRows = [];
     const auditRows = [];
+    const oldDates = [];
     bySheet.forEach(({ sheet, rows }) => {
       const lastCol = sheet.getLastColumn();
       const headers = getSheetHeaders_(sheet);
@@ -1698,10 +1714,13 @@ function batchDeleteRecords(ids, monthHints) {
       const data = sheet.getRange(1, 1, rows[0], lastCol).getValues();
       rows.forEach((rowNumber) => {
         const values = data[rowNumber - 1];
+        oldDates.push(normalizeDateToISO_(values[headers.indexOf("使用日期")]));
         trashRows.push(buildTrashRow_(headers, values, operatorEmail));
         auditRows.push(buildAuditRow_("删除", operatorEmail, values, headers));
       });
     });
+    assertYearsUnlocked_(oldDates);
+    calendarMark_(oldDates);
     // ⚠️ 一定先进回收站、确定写进去了才删：中途超时最多回收站多几行，不会有记录两边都没有
     appendRowsAsText_(getTrashSheet_(), trashRows);
     SpreadsheetApp.flush();
@@ -1763,6 +1782,8 @@ function updateRecord(id, record, monthHint, expected) {
       throw new Error("⛔ 这笔记录刚刚被其他人修改过，请看清楚最新内容后再操作一次。");
     }
 
+    assertYearsUnlocked_([useDate, oldObj["使用日期"]]);
+
     // 🚧 冲突检查（排除自己原本这一笔）
     const targetMonth = useDate.substring(0, 7);
     const conflict = findConflictInIndex_(buildMonthConflictIndex_(targetMonth), venueCode, useDate, range, id);
@@ -1782,6 +1803,7 @@ function updateRecord(id, record, monthHint, expected) {
       系统时间戳: oldObj["系统时间戳"] || batchStamp_(),
     };
 
+    calendarMark_([useDate, oldObj["使用日期"]]);
     // 旧版本照样归档进回收站，改错了还能找回原本的内容
     appendRowsAsText_(getTrashSheet_(), [buildTrashRow_(oldHeaders, oldValues, operatorEmail)]);
 
@@ -1868,6 +1890,9 @@ function updateBatch(timestamp, expectedList, record) {
       throw new Error("⛔ 这一批记录刚刚被其他人修改或删除过，请重新整理列表、重新打开整批编辑后再保存。");
     }
 
+    const touched = dates.concat(oldRows.map((r) => r.obj["使用日期"]));
+    assertYearsUnlocked_(touched);
+
     const datesByMonth = new Map();
     dates.forEach((d) => {
       const mk = d.substring(0, 7);
@@ -1887,6 +1912,7 @@ function updateBatch(timestamp, expectedList, record) {
     });
 
     // ✅ 写入新记录（沿用原本的系统时间戳）
+    calendarMark_(touched);
     const formattedFillDate = formatDateStr_(todayIso_());
     const auditRows = [];
     let created = 0;
@@ -1980,7 +2006,7 @@ function moveBatch(timestamp, expectedList, anchorId, venueCode, useDate) {
     const plan = moving.map((r) => {
       const range = getRowTimeRangeMinutes_(r.headers, r.values);
       if (!range) {
-        throw new Error(`⛔ 【${venueOf(r)}】${formatDateStr_(r.obj["使用日期"])} 那一笔的时间格式不正确，请先用「编辑这一笔」改好时间再移动。`);
+        throw new Error(`⛔ 【${venueOf(r)}】${showDate_(r.obj["使用日期"])} 那一笔的时间格式不正确，请先用「编辑这一笔」改好时间再移动。`);
       }
       const d = parseIsoDate_(r.obj["使用日期"], "使用日期");
       const date = Utilities.formatDate(
@@ -2007,6 +2033,9 @@ function moveBatch(timestamp, expectedList, anchorId, venueCode, useDate) {
       return { old: r, venue: venue, date: date, month: month };
     });
 
+    const touched = plan.map((p) => p.date).concat(moving.map((r) => r.obj["使用日期"]));
+    assertYearsUnlocked_(touched);
+    calendarMark_(touched);
     // ✅ 先归档旧版本，再把新的写在各月份表最下面，最后删掉旧的那几行
     appendRowsAsText_(getTrashSheet_(), plan.map((p) => buildTrashRow_(p.old.headers, p.old.values, operatorEmail)));
     const fillDate = formatDateStr_(todayIso_());

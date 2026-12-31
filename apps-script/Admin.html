@@ -642,11 +642,11 @@
                   <label class="form-label small fw-bold mb-1">时间 <span class="text-muted fw-normal">(24小时制)</span></label>
                   <div class="row g-1">
                     <div class="col-6">
-                      <input type="time" class="form-control form-control-sm" id="timeStart" lang="zh-CN" step="60"
+                      <input type="text" class="form-control form-control-sm" id="timeStart" placeholder="08:00" maxlength="5" autocomplete="off"
                         aria-label="开始时间" required>
                     </div>
                     <div class="col-6">
-                      <input type="time" class="form-control form-control-sm" id="timeEnd" lang="zh-CN" step="60"
+                      <input type="text" class="form-control form-control-sm" id="timeEnd" placeholder="14:30" maxlength="5" autocomplete="off"
                         aria-label="结束时间" required>
                     </div>
                   </div>
@@ -699,12 +699,12 @@
                 <div class="row g-1">
                   <div class="col-6">
                     <label class="form-label small fw-bold text-success mb-1" id="dateLabel" for="useDate">开始日期</label>
-                    <input type="date" class="form-control form-control-sm" id="useDate" required>
+                    <input type="text" class="form-control form-control-sm" id="useDate" placeholder="日.月.年" maxlength="10" autocomplete="off" required>
                   </div>
                   <div class="col-6" id="endDateGroup">
                     <label class="form-label small fw-bold text-danger mb-1" for="endDate">结束日期 <span
                         class="text-muted fw-normal">(选填)</span></label>
-                    <input type="date" class="form-control form-control-sm" id="endDate">
+                    <input type="text" class="form-control form-control-sm" id="endDate" placeholder="日.月.年" maxlength="10" autocomplete="off">
                   </div>
                 </div>
                 <div class="small text-muted mt-1" id="dateSummary"></div>
@@ -1026,6 +1026,24 @@
     const MAX_RECORDS_PER_SUBMIT = 200; // 借用记录；跟 Code.gs 的同名常量一致，后端也会再挡一次
     const MAX_SPECIAL_STATUS_PER_SUBMIT = 1000; // 特殊状态；跟 Code.gs 一致（R-BK-07）
     const CONFIRM_RECORDS_THRESHOLD = 50;
+    // 日期格是文字格（日.月.年）；程序里一律用 yyyy-MM-dd。打错的日期 dateVal 回传 ''，提交前用 dateInputError 挡下
+    function dateVal(id) {
+      return vrDateIn(document.getElementById(id).value);
+    }
+
+    function setDateVal(id, iso) {
+      document.getElementById(id).value = vrDate(iso);
+    }
+
+    // hasEnd = 这次会用到「结束日期」。回传问题说明，没问题回传 ''
+    function dateInputError(hasEnd) {
+      if (!dateVal('useDate')) return '⚠️ 使用日期不对，请照「日.月.年」填，例如 05.01.2027。';
+      if (hasEnd && document.getElementById('endDate').value.trim() && !dateVal('endDate')) {
+        return '⚠️ 结束日期不对，请照「日.月.年」填，例如 05.01.2027；只有一天就留空。';
+      }
+      return '';
+    }
+
     function countSubmitDays(useDate, endDate, recurWeekdays) {
       if (!useDate) return 0;
       const p = useDate.split('-').map(Number);
@@ -1077,7 +1095,7 @@
         .getWebAppUrl();
 
       document.getElementById('fillDate').value = localTodayIso();
-      document.getElementById('fillDateText').textContent = localTodayIso();
+      document.getElementById('fillDateText').textContent = vrDate(localTodayIso());
       loadVenueDropdown();
       loadUnitDropdown();
       loadSpecialStatusTypes();
@@ -1144,14 +1162,15 @@
         alert("⚠️ 请至少勾选一个特殊状态！");
         return;
       }
-      const useDateVal = document.getElementById('useDate').value;
-      if (!useDateVal) {
-        alert("⚠️ 请先选择「场地使用日期」！");
-        return;
-      }
+      const useDateVal = dateVal('useDate');
       // 编辑借用记录时「结束日期/按星期重复」区块是隐藏的，这时只标记单日，不用看不见的设定
       const editing = !!document.getElementById('recordId').value;
-      const endDateVal = editing ? '' : document.getElementById('endDate').value;
+      const dateError = dateInputError(!editing);
+      if (dateError) {
+        alert(dateError);
+        return;
+      }
+      const endDateVal = editing ? '' : dateVal('endDate');
       const recurModeOn = !editing && document.getElementById('recurModeCheckbox').checked;
       if (recurModeOn && recurSelectedWeekdays.size === 0) {
         alert("⚠️ 已开启「按星期重复」，请至少勾选一个要重复的星期几。");
@@ -1270,7 +1289,7 @@
         const tr = document.createElement('tr');
         tr.innerHTML = `
         <td class="chk-cell"><input type="checkbox" class="form-check-input special-status-row-checkbox" value="${escapeHtml(item.id)}"></td>
-        <td>${escapeHtml(item.date)}<br><span class="text-muted">${escapeHtml(item.venueCode)}${item.venueName ? ' ' + escapeHtml(item.venueName) : ''}</span></td>
+        <td>${escapeHtml(vrDate(item.date))}<br><span class="text-muted">${escapeHtml(item.venueCode)}${item.venueName ? ' ' + escapeHtml(item.venueName) : ''}</span></td>
         <td title="设置人：${escapeHtml(item.filler)}"><span class="fw-bold" style="color:var(--warn);">${escapeHtml(item.status)}</span></td>
         <td class="text-end"><button type="button" class="btn btn-outline-danger btn-xs" title="取消这个状态">✕</button></td>`;
         tr.querySelector('.special-status-row-checkbox').addEventListener('click', handleSpecialStatusRowCheckboxClick);
@@ -1574,7 +1593,7 @@
           }
           const dates = Array.from(new Set(list.map(r => r.使用日期).filter(Boolean))).sort();
           const venues = Array.from(new Set(list.map(r => String(r.场地 || '').trim())));
-          const range = dates.length > 1 ? `${dates[0]} 至 ${dates[dates.length - 1]}` : (dates[0] || '');
+          const range = dates.length > 1 ? `${vrDate(dates[0])} 至 ${vrDate(dates[dates.length - 1])}` : vrDate(dates[0]);
           if (!confirm(`确定要删除整批吗？\n\n「${list[0].活动 || ''}」（${list[0].单位 || ''}）\n` +
               `共 ${list.length} 条：${range}，场地 ${venues.join('、')}\n\n删除的记录会存进回收站。`)) return;
           const ids = list.map(r => r.ID);
@@ -1616,21 +1635,26 @@
         alert("⚠️ 修改单笔记录时场地只能选一个，请取消多余的勾选。");
         return;
       }
-      const timeStartVal = document.getElementById('timeStart').value;
-      const timeEndVal = document.getElementById('timeEnd').value;
+      const timeStartVal = vrTimeIn(document.getElementById('timeStart').value);
+      const timeEndVal = vrTimeIn(document.getElementById('timeEnd').value);
       if (!timeStartVal || !timeEndVal) {
-        alert("⚠️ 请填写完整的借用开始与结束时间！");
+        alert("⚠️ 请填写完整的借用开始与结束时间，24 小时制，例如 08:00、14:30。");
         return;
       }
       if (timeEndVal <= timeStartVal) {
         alert(`⚠️ 结束时间（${timeEndVal}）必须晚于开始时间（${timeStartVal}）。\n如果活动跨过午夜，请拆成两笔提交。`);
         return;
       }
-      const useDateVal = document.getElementById('useDate').value;
+      const useDateVal = dateVal('useDate');
+      const dateError = dateInputError(!id);
+      if (dateError) {
+        alert(dateError);
+        return;
+      }
 
       // 编辑模式下「结束日期 / 按星期重复」是隐藏的，一律不看（以前隐藏的必填检查会卡住"保存修改"）
       const recurModeOn = !id && document.getElementById('recurModeCheckbox').checked;
-      const endDateVal = id ? '' : document.getElementById('endDate').value;
+      const endDateVal = id ? '' : dateVal('endDate');
       if (recurModeOn) {
         if (!endDateVal) {
           alert("⚠️ 使用「按星期重复」功能时，必须填写「结束日期」，用来限定重复的范围。");
@@ -1786,7 +1810,7 @@
       document.getElementById('timeStart').value = parsedTime.start;
       document.getElementById('timeEnd').value = parsedTime.end;
       document.getElementById('filler').value = item.填写人 || '';
-      document.getElementById('useDate').value = item.使用日期 || '';
+      setDateVal('useDate', item.使用日期 || '');
       // 填写日期会更新成今天（保存修改时由服务器写入）
       document.getElementById('fillDate').value = localTodayIso();
       document.getElementById('formTitle').innerText = "✏️ 修改借用记录";
@@ -1796,7 +1820,7 @@
       document.getElementById('endDateGroup').style.display = "none";
       document.getElementById('recurGroup').style.display = "none";
       // 编辑单笔时用不到结束日期/按星期重复，先清掉，避免看不见的设定影响提交
-      document.getElementById('endDate').value = '';
+      setDateVal('endDate', '');
       document.getElementById('recurModeCheckbox').checked = false;
       document.getElementById('recurWeekdayGroup').classList.add('d-none');
       recurSelectedWeekdays.clear();
@@ -1878,8 +1902,8 @@
       document.getElementById('timeStart').value = t.start;
       document.getElementById('timeEnd').value = t.end;
       document.getElementById('filler').value = first.填写人 || '';
-      document.getElementById('useDate').value = pattern.first;
-      document.getElementById('endDate').value = pattern.last !== pattern.first ? pattern.last : '';
+      setDateVal('useDate', pattern.first);
+      setDateVal('endDate', pattern.last !== pattern.first ? pattern.last : '');
       if (pattern.recur) {
         document.getElementById('recurModeCheckbox').checked = true;
         document.getElementById('recurWeekdayGroup').classList.remove('d-none');
@@ -1893,7 +1917,7 @@
       const venueNames = Array.from(globalSelectedVenues).join('、');
       const notes = [
         `<b>整批修改</b>：「${escapeHtml(first.活动 || '')}」原本 <b>${list.length}</b> 条，` +
-        `${escapeHtml(pattern.first)}${pattern.last !== pattern.first ? ' 至 ' + escapeHtml(pattern.last) : ''}，场地 ${escapeHtml(venueNames)}。`,
+        `${escapeHtml(vrDate(pattern.first))}${pattern.last !== pattern.first ? ' 至 ' + escapeHtml(vrDate(pattern.last)) : ''}，场地 ${escapeHtml(venueNames)}。`,
         '可以修改内容、场地、日期范围、星期几。保存后会依下面的设定<b>整批重新产生</b>，旧记录存进回收站。'
       ];
       // 不规则：日期不是每天/固定星期几，或者某些"日期 × 场地"组合被单独删掉过
@@ -1962,7 +1986,7 @@
       recurSelectedWeekdays.clear();
       document.getElementById('dateLabel').innerText = "开始日期";
       document.getElementById('venueLabel').innerText = "场地";
-      document.getElementById('fillDateText').textContent = localTodayIso();
+      document.getElementById('fillDateText').textContent = vrDate(localTodayIso());
       updateMatrixSelectionHighlight();
     }
 
@@ -2095,13 +2119,18 @@
     function updateDateSummary() {
       const el = document.getElementById('dateSummary');
       if (!el) return;
-      const start = document.getElementById('useDate').value;
+      const start = dateVal('useDate');
+      const editing = !!document.getElementById('recordId').value;
+      const typed = document.getElementById('useDate').value.trim() || document.getElementById('endDate').value.trim();
+      if (typed && dateInputError(!editing)) {
+        el.innerHTML = '<span class="text-danger">' + dateInputError(!editing) + '</span>';
+        return;
+      }
       if (!start) {
         el.textContent = '';
         return;
       }
-      const editing = !!document.getElementById('recordId').value;
-      const end = editing ? '' : document.getElementById('endDate').value;
+      const end = editing ? '' : dateVal('endDate');
       if (end && end < start) {
         el.innerHTML = '<span class="text-danger">⚠️ 结束日期早于开始日期</span>';
         return;
@@ -2450,9 +2479,10 @@
       renderSelectedVenueChips();
       updateDateSummary();
       updateRangeDeleteButton();
-      const start = document.getElementById('useDate').value;
+      let start = dateVal('useDate');
       const editing = !!document.getElementById('recordId').value;
-      const end = (!editing && document.getElementById('endDate').value) || start;
+      if (dateInputError(!editing)) start = ''; // 日期打到一半或打错：先不画蓝框
+      const end = (!editing && dateVal('endDate')) || start;
       const recurOn = !editing && document.getElementById('recurModeCheckbox').checked && recurSelectedWeekdays.size > 0;
       body.querySelectorAll('td.am-cell').forEach(td => {
         const on = !!start && globalSelectedVenues.has(td.dataset.venue) &&
@@ -2474,10 +2504,10 @@
     }
 
     function collectRangeDeleteTargets() {
-      const start = document.getElementById('useDate').value;
+      const start = dateVal('useDate');
       if (!start || isEditMode || batchEdit || globalSelectedVenues.size === 0) return null;
-      if (document.getElementById('recordId').value) return null;
-      const end = document.getElementById('endDate').value || start;
+      if (document.getElementById('recordId').value || dateInputError(true)) return null;
+      const end = dateVal('endDate') || start;
       if (end < start) return null;
       const recurOn = document.getElementById('recurModeCheckbox').checked && recurSelectedWeekdays.size > 0;
       const isStatus = formMode === 'status';
@@ -2530,7 +2560,7 @@
         groups.set(label, (groups.get(label) || 0) + 1);
       });
       dates.sort();
-      const range = dates[0] === dates[dates.length - 1] ? dates[0] : `${dates[0]} 至 ${dates[dates.length - 1]}`;
+      const range = dates[0] === dates[dates.length - 1] ? vrDate(dates[0]) : `${vrDate(dates[0])} 至 ${vrDate(dates[dates.length - 1])}`;
       const lines = Array.from(groups.entries()).sort((a, b) => b[1] - a[1]);
       const shown = lines.slice(0, 8).map(([label, c]) => `  ${label} × ${c}`);
       if (lines.length > 8) shown.push(`  …还有 ${lines.length - 8} 种`);
@@ -2598,8 +2628,8 @@
       activeSearchQuery = '';
       document.getElementById('venueSearchInput').value = '';
       handleBlockFilterChange('ALL'); // 重画场地方块，勾选状态照 globalSelectedVenues
-      document.getElementById('useDate').value = startIso;
-      document.getElementById('endDate').value = endIso !== startIso ? endIso : '';
+      setDateVal('useDate', startIso);
+      setDateVal('endDate', endIso !== startIso ? endIso : '');
       // 新选的范围不沿用之前的「按星期重复」，要的话选完再勾
       const recurCb = document.getElementById('recurModeCheckbox');
       if (recurCb.checked) {
@@ -2637,7 +2667,7 @@
       const p = dateIso.split('-').map(Number);
       const dow = new Date(p[0], p[1] - 1, p[2]).getDay();
       document.getElementById('matrixCellModalTitle').textContent =
-        `${venueCode}${vName} · ${dateIso}（${WEEKDAY_LABELS[dow]}）`;
+        `${venueCode}${vName} · ${vrDate(dateIso)}（${WEEKDAY_LABELS[dow]}）`;
       const modalEl = document.getElementById('matrixCellModal');
       const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
       const body = document.getElementById('matrixCellModalBody');
@@ -2679,7 +2709,7 @@
           <div class="small"><span class="text-secondary">🕒 时间：</span><b class="text-danger">${escapeHtml(recordTimeText(r))}</b></div>
           <div class="small"><span class="text-secondary">🏢 单位：</span>${escapeHtml(r.单位) || '-'}</div>
           <div class="small"><span class="text-secondary">✍️ 填写人：</span>${escapeHtml(r.填写人) || '无'}</div>
-          <div class="small mb-2"><span class="text-secondary">📝 填写日期：</span>${escapeHtml(r.填写日期) || '-'}</div>`;
+          <div class="small mb-2"><span class="text-secondary">📝 填写日期：</span>${escapeHtml(vrDate(r.填写日期)) || '-'}</div>`;
         const actions = document.createElement('div');
         actions.className = 'd-flex gap-2 flex-wrap';
         if (moveMode) {
@@ -2769,7 +2799,7 @@
       document.getElementById('moveOneBtn').classList.toggle('active', on && !batch);
       document.getElementById('moveBatchBtn').classList.toggle('active', !!batch);
       document.getElementById('moveBarText').textContent = on ?
-        `📦 ② 请点借用${moveLabel(moveItem.rec)}要移去的格子（现在在 ${moveItem.venue} · ${moveItem.rec.使用日期} · ${recordTimeText(moveItem.rec)}），可以先换月份。` +
+        `📦 ② 请点借用${moveLabel(moveItem.rec)}要移去的格子（现在在 ${moveItem.venue} · ${vrDate(moveItem.rec.使用日期)} · ${recordTimeText(moveItem.rec)}），可以先换月份。` +
         (batch ? '整批的日期一起移，场地只换这一个。' : '') + '特殊状态 🚧 不会跟着移。' :
         '📦 移动模式：① 先点要移动的借用，② 再点要移去的格子。特殊状态 🚧 不会移动。';
       // 虚线框：只移一笔 = 那一格；整批 = 这个月里同一批的每一格
@@ -2840,7 +2870,7 @@
           const dates = moving.map(r => r.使用日期).sort();
           const span = n => {
             const a = shiftIso(dates[0], n), b = shiftIso(dates[dates.length - 1], n);
-            return a === b ? a : `${a} 至 ${b}`;
+            return a === b ? vrDate(a) : `${vrDate(a)} 至 ${vrDate(b)}`;
           };
           const names = Array.from(new Set(moving.map(r => r.活动 || '')));
           const otherVenues = Array.from(new Set(list.map(r => codeOf(r.场地)))).filter(v => v !== item.venue);
@@ -2883,7 +2913,7 @@
         `确定要移动借用${moveLabel(rec)}吗？`,
         '',
         `场地：${moveItem.venue}${venueCode === moveItem.venue ? '（不变）' : ' → ' + venueCode}`,
-        `日期：${rec.使用日期}${dateIso === rec.使用日期 ? '（不变）' : ' → ' + dateIso}`,
+        `日期：${vrDate(rec.使用日期)}${dateIso === rec.使用日期 ? '（不变）' : ' → ' + vrDate(dateIso)}`,
         `时间：${recordTimeText(rec)}（不变）`,
         '特殊状态 🚧 不会跟着移。'
       ];
@@ -2913,7 +2943,7 @@
         .withSuccessHandler(function () {
           endWrite();
           clearMoveItem(); // 留在移动模式，可以接着移下一笔
-          showToast(`✅ 已移动到 ${venueCode} · ${dateIso}`);
+          showToast(`✅ 已移动到 ${venueCode} · ${vrDate(dateIso)}`);
           refreshAfterWrite();
         })
         .withFailureHandler(function (err) {
@@ -3005,6 +3035,12 @@
       });
       // 左边表单任何改动（勾场地、改日期、勾星期几）都即时更新矩阵上的蓝框
       const form = document.getElementById('bookingForm');
+      // 打完离开格子就补成标准写法：5/1/2027 → 05.01.2027、800 → 08:00
+      form.addEventListener('change', function (e) {
+        const id = e.target.id;
+        if (id === 'useDate' || id === 'endDate') e.target.value = vrDate(vrDateIn(e.target.value)) || e.target.value;
+        if (id === 'timeStart' || id === 'timeEnd') e.target.value = vrTimeIn(e.target.value) || e.target.value;
+      });
       form.addEventListener('input', updateMatrixSelectionHighlight);
       form.addEventListener('change', updateMatrixSelectionHighlight);
       form.addEventListener('click', () => requestAnimationFrame(updateMatrixSelectionHighlight));

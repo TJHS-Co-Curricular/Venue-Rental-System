@@ -27,7 +27,8 @@ apps-script/         ← clasp 的根目录，这里的文件全部会上传到 
   Protect.js         锁分页：protectSheet_（新分页自动锁）、protectAllSheets（拥有者维护）
   SettingsData.js    系统设定页面的后端
   Holidays.js        订阅学校全年行事历的假期（网址在系统设定 › 假期订阅；只读别人的日历；要「连接外部服务」权限）
-  Central.js         统一权限：管理员从联课处应用中心读（只读）
+  Central.js         统一权限、共用格式版本、年份锁：从联课处应用中心读（只读）
+  Notify.js          每天 6:30 的场地安排电邮、借用写进 Google 日历；每 5 分钟的定时器
   Cleanup.js         每月定时清理、触发器安装
   Export.js          年度矩阵导出（只给试算表菜单用）
   Menu.js            试算表菜单「🏛️ 场地系统」（onOpen + menu*）
@@ -64,12 +65,12 @@ node push.js "这次改了什么"           # 小版本 +1；--minor / --major /
 - 部署由维护者手动：Apps Script 编辑器「部署 → 管理部署 → 选原本的部署 → ✏️ 编辑 → 版本选『新版本』→ 部署」。**不要新增部署**（网址会变，电视看板还在跑旧网址）。
 - `clasp login` 用学校账号；`.clasp.json` 在 `apps-script/`（`rootDir: ""`），不进 git。
 - 维护函数（只有拥有者在 Apps Script 编辑器选函数运行）：`installMonthlyCleanupTrigger`、`uninstallMonthlyCleanupTrigger`、`protectAllSheets`、`clearConfigCache`、`cleanupOldBookingMonthSheets`、`fixTimeColumnFormatting`、`migrateAllSheetsToSplitTimeSchema`。
-- 加了 OAuth 权限（例：新的 Google 服务）要提醒维护者：拥有者在试算表按一次菜单或在编辑器运行一个函数，按「允许」。
+- 加了 OAuth 权限（例：新的 Google 服务）要提醒维护者（菜单「检查 / 更新授权」，**先授权再部署**；`authReport_` 也加一行）：拥有者在试算表按一次菜单或在编辑器运行一个函数，按「允许」。
 
 ## 4. 绝对不能改的部分
 
 1. **工作表名称和第 1 行标题不能改、不能删，只能补栏**：《系统设定》（旧名《场地编号》也认得，一律用 `getSettingsSheet_()`）《特殊状态》《公告栏》《已删除记录(回收站)》《操作日志》、月份表名 `yyyy-MM`、`HEADERS` 的栏名、`SPECIAL_STATUS_RECORD_HEADERS`、`AUDIT_HEADERS`。
-2. **函数名不能改**：`cleanupOldTrashAndAuditLogs`（已安装的定时触发器绑定这个名字）；`onEdit`、`onOpen`（简易触发器，整个项目各只能有一个）；菜单叫的 `menuExportYearMatrix`、`menuOpenPages`、`menuClearConfigCache`；网页叫的 `getPublicData`、`getWebAppUrl`（旧电视看板也靠它判断能不能重新载入）以及管理端 / 设定页叫的写入函数。
+2. **函数名不能改**：`cleanupOldTrashAndAuditLogs`、`venueTimerTick`（已安装的定时触发器绑定这两个名字）；`onEdit`、`onOpen`（简易触发器，整个项目各只能有一个）；菜单叫的 `menuExportYearMatrix`、`menuOpenPages`、`menuClearConfigCache`；网页叫的 `getPublicData`、`getWebAppUrl`（旧电视看板也靠它判断能不能重新载入）以及管理端 / 设定页叫的写入函数。
 3. **文件名不能改**：`Viewver.html`（`PUBLIC_PAGES` 引用它）；`Code` / `Cleanup` / `Export` / `Menu` / `Admin` / `Settings` / `Table` / `TVBoard` / `Theme` 都被代码引用。
 4. **删除特殊状态不能用 `deleteRow()`**：同一行 A 栏的状态定义会一起被删掉。只能 `getRange(行, 3, 1, 8).deleteCells(ROWS)`。
 5. **「系统时间戳」是批次识别码**：同一次提交共享同一个值；修改、整批修改都沿用原值；新值由 `batchStamp_()` 产生（毫秒）。不要拿它做日期计算，也不要改格式。
@@ -84,7 +85,9 @@ node push.js "这次改了什么"           # 小版本 +1；--minor / --major /
 3. 写完：改了设定就 `clearConfigCache_()`（这个项目的 cacheBump，缓存钥匙带版本号）；每笔写入都进《操作日志》（借用 `buildAuditRow_`，其它 `logSpecialStatusAudit_`）；删除、修改的旧版本进《已删除记录(回收站)》。
 4. **整批写或整批不写**：`createRecord` 先扫完整批冲突再写；`updateRecord`、`updateBatch`、`moveBatch` 比对网页打开时看到的内容，有人改过就拒绝；**删任何借用之前，先写进回收站并 `flush()`**；`updateBatch`、`moveBatch` 先写新的再删旧的（中途失败最多多出重复，不会丢资料）；系统设定按 `settingsStamp_` 拒绝过期的保存。
 5. 删行前呼叫 `ensureSpareRow_(sheet)`；「填写日期」由服务器 `todayIso_()` 决定，不信任浏览器；本地今天用 `localTodayIso()` / `todayIso_()`，不要用 `toISOString()`。
-6. 新建分页后马上 `protectSheet_(sheet)`（只有拥有者能直接改）。编号用 `"ID_" + Utilities.getUuid()`，不重用。
+6. 改借用、特殊状态前叫 `assertYearsUnlocked_(日期)`（年份锁，新旧日期都要看）；改借用再叫 `calendarMark_(日期)`，不要在保存时直接写日历。日历活动说明里的 `[#记录ID#指纹]` 格式不能改。
+7. 给人看的日期用 `showDate_()` / 网页 `vrDate()`（`DD.MM.YYYY`），存表仍用 `dd/MM/yyyy`，两种不要混。
+8. 新建分页后马上 `protectSheet_(sheet)`（只有拥有者能直接改）。编号用 `"ID_" + Utilities.getUuid()`，不重用。
 
 ## 6. 权限模型
 
@@ -95,10 +98,10 @@ node push.js "这次改了什么"           # 小版本 +1；--minor / --major /
 | 页面路由 | `doGet()`：`PUBLIC_PAGES`（`view`/`table`/`tv`）直接回传；**其他任何 page 值**一律当管理端，先过 `checkAdminWhitelist_()` | `doGet` |
 | 公开资料（唯一出口） | `getPublicData(kind, …)`：`PUBLIC_DATA_KINDS` 白名单；只回传 `PUBLIC_RECORD_FIELDS` 的栏位，「填写人」经 `publicFiller_` 拿掉 email；月份 / 日期先检查格式，区间 ≤ 120 天 | `getPublicData` |
 | 公开但无害 | 不写入、不泄漏管理资讯 | `getWebAppUrl`（只回传网址）、`getTvBoardWeekData`（**过渡用**，转给 `getPublicData('tvWeek')`，给部署时还开着的旧电视看板；1.0.0 之后的下一个版本移除） |
-| 管理员 | 头 3 行 `requireAdmin_()`；会写入的整个包在 `withScriptLock_()` | `adminReadMonth`、`readBatch`、`readSpecialStatusList`、`createRecord`、`updateRecord`、`updateBatch`、`moveBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`getSystemSettings`、`getHolidayFeedStatus`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`saveCentralPermUrl`（另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者） |
+| 管理员 | 头 3 行 `requireAdmin_()`；会写入的整个包在 `withScriptLock_()` | `adminReadMonth`、`readBatch`、`readSpecialStatusList`、`createRecord`、`updateRecord`、`updateBatch`、`moveBatch`、`batchDeleteRecords`、`createSpecialStatusEntries`、`deleteSpecialStatusEntries`、`getSystemSettings`、`getHolidayFeedStatus`、`saveSystemSettingsSection`（管理员名单另要拥有者）、`sendTestDigest`、`saveCentralPermUrl`（另要拥有者）、`saveCalendarTarget`（另要拥有者）、`renameSettingsSheetToNewName`（另要拥有者） |
 | 拥有者维护 | 头 3 行 `requireOwner_()`（只有拥有者本人在编辑器运行才成立） | `protectAllSheets`、`migrateAllSheetsToSplitTimeSchema`、`fixTimeColumnFormatting`、`clearConfigCache`、`cleanupOldBookingMonthSheets`、`installMonthlyCleanupTrigger`、`uninstallMonthlyCleanupTrigger` |
-| 定时触发器入口 | `isGenuineTriggerEvent_(e, 名称)` 比对 `e.triggerUid`，否则退回 `requireOwner_()`。**函数名不能改** | `cleanupOldTrashAndAuditLogs` |
-| 试算表菜单 | 第一行 `requireAdmin_()`；以**按的人**的身份执行，`requireOwner_()` 在菜单里挡不住其他编辑者，所以拥有者维护函数**不放进菜单** | `onOpen`、`menuExportYearMatrix`、`menuOpenPages`、`menuClearConfigCache` |
+| 定时触发器入口 | `isGenuineTriggerEvent_(e, 名称)` 比对 `e.triggerUid`，否则退回 `requireOwner_()`。**函数名不能改** | `cleanupOldTrashAndAuditLogs`、`venueTimerTick` |
+| 试算表菜单 | 第一行 `requireAdmin_()`；以**按的人**的身份执行，`requireOwner_()` 在菜单里挡不住其他编辑者，所以拥有者维护函数**不放进菜单** | `onOpen`、`menuExportYearMatrix`、`menuOpenPages`、`menuClearConfigCache`、`appMenuAuth`（拥有者按才会装定时器） |
 | 简易触发器 | 从浏览器呼叫传不进真正的表格范围，`try/catch` 安静跳过 | `onEdit` |
 | 私有 | **名字以 `_` 结尾**（含所有读表、写表、工具函数） | 其余全部 |
 
@@ -127,6 +130,8 @@ node push.js "这次改了什么"           # 小版本 +1；--minor / --major /
 | 特殊状态 | 只标记、不阻挡借用 | R-SS-03 ✅ |
 | 借用记录保留 | 今年 + 去年，之后永久删除；年度存档用菜单导出 | R-CU-02 ✅、R-CU-04 |
 | 公告栏 | 只放自动活动预告；不用 Google 文档当来源 | 维护者定（2026-11-28），R-AN-03 ✅ |
+| 每日电邮、日历 | 6:30 寄固定名单；只有三个礼堂；特殊状态不进日历；日历给全校看 | 维护者定（2026-12-31），R-NT-01 ~ 05 |
+| 年份锁、格式版本、检查授权、日期写法 | 跟联课处其它系统一样 | 维护者定（2026-12-31），R-CC-01 ~ 04 |
 | 年度导出 | 只在试算表菜单，网页没有入口 | 维护者定（2026-12-01） |
 | 单次上限 | 借用 200 笔、特殊状态 1000 笔（前后端常量要一起改） | R-BK-07 |
 

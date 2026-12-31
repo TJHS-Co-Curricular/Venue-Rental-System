@@ -47,6 +47,9 @@ const from = day(-70), to = day(70);
 // 订阅的假期：合成的行事历
 const Y = today.getFullYear(), ev = (a, b, n) => `BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:${a}\r\nDTEND;VALUE=DATE:${b}\r\nSUMMARY:${n}\r\nEND:VEVENT\r\n`;
 env.state.fetch = () => ({ code: 200, text: 'BEGIN:VCALENDAR\r\n' + ev(Y + '0523', Y + '0608', '*学校假期 (Cuti Sekolah)') + ev(Y + '0831', Y + '0901', '*公共假期：国庆日 (Cuti)') + ev(Y + '1225', Y + '1226', '*公共假期：圣诞节 (Cuti)') + 'END:VCALENDAR' });
+const cid = 'preview@group.calendar.google.com';
+env.state.calendars[cid] = env.makeCalendar('场地借用');
+as(OWNER, () => { g.saveCalendarTarget(cid); g.ensureNotifyTrigger_(); g.venueTimerTick(); });
 const DATA = {
   venues: g.getPublicData('venues'), units: g.getPublicData('units'), unitColors: g.getPublicData('unitColors'),
   specialTypes: g.getPublicData('specialTypes'), holidays: g.getPublicData('holidays'),
@@ -78,6 +81,7 @@ const MOCK = `<script>
       case 'getSystemSettings': return D.settings;
       case 'getHolidayFeedStatus': return D.feeds;
       case 'saveSystemSettingsSection': return { success: true, rows: args[1], stamp: 'x' };
+      case 'sendTestDigest': return { success: true, email: 'boss@test.tjhs' };
       case 'getWebAppUrl': return 'https://script.google.com/a/macros/test.tjhs/s/PREVIEW/exec';
       default: return { success: true, count: 0 };
     }

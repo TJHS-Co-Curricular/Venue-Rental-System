@@ -564,7 +564,7 @@
           unit: unitName || '-',
           venue: item.场地 || '-',
           event: item.活动 || '-',
-          fillDate: item.填写日期 || '未记录'
+          fillDate: vrDate(item.填写日期) || '未记录'
         }
       };
 
@@ -654,12 +654,6 @@
         flush(runStart, prev);
       });
       return events;
-    }
-
-    // yyyy-MM-dd → dd/MM/yyyy（跟其他页面的日期写法一致）
-    function formatDmy(iso) {
-      const p = String(iso || '').split('-');
-      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(iso || '');
     }
 
     // 明细弹窗的栏位名称（借用 / 特殊状态两种用法）；第三个是空字符串 = 藏起「填写日期」那一行
@@ -852,8 +846,8 @@
             document.getElementById('modalVenue').innerText = p.venueText;
             document.getElementById('modalEvent').innerText = `🚧 ${p.status}`;
             document.getElementById('modalUnit').innerText = p.venues.join('、');
-            document.getElementById('modalTime').innerText = p.from === p.to ? formatDmy(p.from) + '（全天）' :
-              `${formatDmy(p.from)} - ${formatDmy(p.to)}（全天）`;
+            document.getElementById('modalTime').innerText = p.from === p.to ? vrDate(p.from) + '（全天）' :
+              `${vrDate(p.from)} - ${vrDate(p.to)}（全天）`;
             document.getElementById('modalFiller').innerText = p.filler;
             document.getElementById('modalVenuesRow').style.display = 'none';
           } else {

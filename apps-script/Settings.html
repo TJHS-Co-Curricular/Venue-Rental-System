@@ -233,6 +233,27 @@
           <div class="ph-list small" id="feedList"></div>
         </div>
       </div>
+      <div class="card-body pt-2 d-none" id="notifyBox">
+        <div class="small mb-1" id="notifyTimer"></div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <span class="small" id="digestStatus"></span>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="digestTestBtn">✉️ 寄一封给我自己看看</button>
+        </div>
+        <div class="border rounded p-2">
+          <div class="small fw-bold mb-1">📅 自动写进 Google 日历</div>
+          <div class="st-note mb-2">三个礼堂的借用新增、修改、移动、删除后，约 5 分钟内日历会跟着变。只写这个月起的借用，特殊状态不写。请不要在日历里改，会被盖回来。</div>
+          <div class="d-none mb-2" id="calendarEdit">
+            <label class="form-label small fw-bold mb-1" for="calendarInput">日历 ID（只有系统账号可以改；清空 = 停止写入）</label>
+            <div class="d-flex gap-2">
+              <input type="text" class="form-control form-control-sm" id="calendarInput" placeholder="xxxx@group.calendar.google.com">
+              <button type="button" class="btn btn-sm btn-outline-primary fw-bold text-nowrap" id="calendarSaveBtn">保存日历</button>
+            </div>
+            <div class="st-note mt-1">用系统账号在 Google 日历新建一个日历 →「设置和共享」→ 开放给全校「查看所有活动详情」→ 复制「日历 ID」贴到这里。</div>
+          </div>
+          <div class="small" id="calendarStatus"></div>
+          <div class="small mt-1 d-none" id="calendarLinkRow">给老师订阅的网址：<a id="calendarLink" target="_blank" rel="noopener"></a></div>
+        </div>
+      </div>
       <div class="st-toolbar">
         <button type="button" class="btn btn-sm btn-outline-primary" id="addRowBtn">➕ 新增一行</button>
         <span class="flex-grow-1 small text-muted" id="statusText"></span>
@@ -248,7 +269,7 @@
   <div id="toastStack"></div>
 
   <script>
-    // ⚙️ 系统设定页面：编辑《系统设定》表的六个清单（后端见 SettingsData.gs）。
+    // ⚙️ 系统设定页面：编辑《系统设定》表的七个清单（后端见 SettingsData.gs；通知与日历见 Notify.gs）。
     // 每个分页各自保存；保存时带上打开时读到的 stamp，表格在那之后被别人改过，后端会拒绝。
     const SECTIONS = [
       {
@@ -287,6 +308,12 @@
         columns: [{ field: 'name', title: '状态名称', required: true }, { field: 'color', title: '颜色', type: 'color' }],
         blank: () => ({ name: '', color: '' }),
       },
+      {
+        key: 'notifyEmails', label: '📧 通知与日历',
+        note: '<b>每天早上 6:30</b> 把大讲堂、大礼堂、伯才堂「今日 + 明日」的场地安排寄给下面这些邮箱，没有活动也会寄。清单空白 = 不寄。',
+        columns: [{ field: 'email', title: '收件邮箱', required: true }, { field: 'name', title: '姓名' }],
+        blank: () => ({ email: '', name: '' }),
+      },
     ];
     const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
     const DEFAULT_PICK_COLOR = VR_COLORS.pickDefault;
@@ -294,6 +321,7 @@
     let state = {};      // key → { rows, stamp, savedJson }
     let isOwner = false;
     let central = { on: false };   // 统一权限（Central.gs）
+    let notify = {};               // 每日通知、日历的状态（Notify.gs）
     let current = 'venues';
     let busy = false;
 
@@ -356,6 +384,8 @@
           isOwner = !!res.isOwner;
           central = res.central || { on: false };
           document.getElementById('centralUrl').value = central.url || '';
+          notify = res.notify || {};
+          document.getElementById('calendarInput').value = notify.calendarId || '';
           state = {};
           SECTIONS.forEach((s) => {
             const sec = res.sections[s.key] || { rows: [], stamp: '' };
@@ -402,6 +432,8 @@
         (editable || byCentral ? '' : '<div class="text-danger fw-bold mt-1">🔒 你不是系统拥有者，这个清单只能看，不能改。</div>');
       document.getElementById('searchBox').classList.toggle('d-none', !def.search);
       document.getElementById('feedBox').classList.toggle('d-none', current !== 'holidayFeeds');
+      document.getElementById('notifyBox').classList.toggle('d-none', current !== 'notifyEmails');
+      if (current === 'notifyEmails') renderNotify();
       if (current === 'holidayFeeds') {
         renderFeeds();
         if (!feedData) loadFeeds(false);
@@ -589,6 +621,70 @@
           ' <b>' + escapeHtml(h.name) + '</b></div>').join('');
     }
 
+    // ---------- 通知与日历（R-NT-01 ~ 05） ----------
+    function renderNotify() {
+      const line = (s, none) => !s ? '<span class="text-muted">' + none + '</span>'
+        : '<span class="' + (s.ok ? '' : 'text-danger') + '">' + (s.ok ? '✅ ' : '⚠️ ') + vrDate(s.at) + ' ' + escapeHtml(String(s.at).slice(11, 16)) + '　' + escapeHtml(s.text) + '</span>';
+      document.getElementById('notifyTimer').innerHTML = notify.timerOn ? ''
+        : '<span class="text-danger fw-bold">⚠️ 定时器还没装，不会自动寄信、不会写日历。请系统账号在试算表按「🏛️ 场地系统 › 🔑 检查 / 更新授权」。</span>';
+      document.getElementById('digestStatus').innerHTML = '上次寄信：' + line(notify.digest, '还没寄过');
+      document.getElementById('calendarEdit').classList.toggle('d-none', !isOwner);
+      document.getElementById('calendarStatus').innerHTML = !notify.calendarOn
+        ? '<span class="text-muted">还没设定日历' + (isOwner ? '' : '（要用系统账号登入才能填）') + '</span>'
+        : '上次更新：' + line(notify.calendar, '还没开始') + (notify.pending ? '　（还有 ' + notify.pending + ' 个月等着更新）' : '');
+      document.getElementById('calendarLinkRow').classList.toggle('d-none', !notify.calendarOn);
+      const link = document.getElementById('calendarLink');
+      link.href = notify.subscribeUrl || '#';
+      link.textContent = notify.subscribeUrl || '';
+    }
+
+    document.getElementById('digestTestBtn').addEventListener('click', function () {
+      if (busy) return;
+      busy = true;
+      showLoading(true, '寄出中…');
+      google.script.run
+        .withSuccessHandler(function (res) {
+          busy = false;
+          showLoading(false);
+          showToast('✅ 已寄到 ' + res.email);
+        })
+        .withFailureHandler(function (err) {
+          busy = false;
+          showLoading(false);
+          showToast(formatOpError(err), 'error');
+        })
+        .sendTestDigest();
+    });
+
+    document.getElementById('calendarSaveBtn').addEventListener('click', function () {
+      if (busy) return;
+      const text = document.getElementById('calendarInput').value.trim();
+      if (text === (notify.calendarId || '')) {
+        showToast('没有修改，不用保存。');
+        return;
+      }
+      if (SECTIONS.some((s) => isDirty(s.key))) {
+        alert('⚠️ 还有没保存的修改，请先保存或放弃，再改日历。');
+        return;
+      }
+      if (!confirm(text ? '把三个礼堂这个月起的借用写进这个日历？' + (notify.calendarOn ? '\n\n原本那个日历里已经写好的活动会留着，不会再更新。' : '')
+        : '停止写进日历？\n\n日历里已经写好的活动会留着，不会再更新。')) return;
+      busy = true;
+      showLoading(true, '检查并保存中…');
+      google.script.run
+        .withSuccessHandler(function (res) {
+          busy = false;
+          showToast(res.connected ? '✅ 已保存，约 5 分钟后开始写进日历' : '✅ 已停止写进日历');
+          loadAll();
+        })
+        .withFailureHandler(function (err) {
+          busy = false;
+          showLoading(false);
+          showToast(formatOpError(err), 'error');
+        })
+        .saveCalendarTarget(text);
+    });
+
     // ---------- 保存 ----------
     // 前端先检查一次（后端还会再检查）：必填、重复、格式。回传第一个问题的说明，没问题回传 ''
     function validate(key, rows) {
@@ -605,7 +701,7 @@
         } else if (key === 'units' || key === 'statuses') {
           if (!t(r.name)) continue;
           dupKey = t(r.name);
-        } else if (key === 'admins') {
+        } else if (key === 'admins' || key === 'notifyEmails') {
           if (!t(r.email) && !t(r.name)) continue;
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t(r.email))) return line + '的邮箱格式不对。';
           dupKey = t(r.email);
@@ -677,7 +773,7 @@
 
     // 跟上次保存的版本比，列出被删掉的项目（给确认对话框用）
     function removedNames(key, before, after) {
-      const label = (r) => key === 'venues' ? r.code : key === 'admins' ? r.email
+      const label = (r) => key === 'venues' ? r.code : (key === 'admins' || key === 'notifyEmails') ? r.email
         : key === 'holidays' ? ((r.year ? r.year + ' 年 ' : '') + Number(r.month) + ' 月 ' + [r.start, r.end].filter(Boolean).map(Number).join('～') + ' 日') : r.name;
       const now = new Set(after.map((r) => String(label(r) || '').trim()));
       return before.map((r) => String(label(r) || '').trim()).filter((x) => x && !now.has(x));

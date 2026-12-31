@@ -26,7 +26,7 @@ function autoConvert(v) {
 
 function makeEnv(opts) {
   opts = opts || {};
-  const state = { user: OWNER, effective: OWNER, props: {}, cache: new Map(), triggers: [], uuid: 0, now: opts.now || null };
+  const state = { user: OWNER, effective: OWNER, props: {}, cache: new Map(), triggers: [], mails: [], calendars: {}, uuid: 0, now: opts.now || null };
 
   class Range {
     constructor(sh, r, c, nr, nc) { Object.assign(this, { sh, r, c, nr: nr || 1, nc: nc || 1 }); }
@@ -138,7 +138,8 @@ function makeEnv(opts) {
     SpreadsheetApp: {
       getActiveSpreadsheet: () => ss, getActive: () => ss,
       // 假的「联课处应用中心」（统一权限）：state.central = 「权限」整页的值；没有 = 打不开
-      openById: () => { state.centralReads = (state.centralReads || 0) + 1; if (!state.central) throw new Error('没有权限打开'); return { getSheetByName: n => (n === '权限' ? { getDataRange: () => ({ getValues: () => state.central }) } : null) }; },
+      openById: () => { state.centralReads = (state.centralReads || 0) + 1; if (!state.central) throw new Error('没有权限打开'); const tabs = Object.assign({ 权限: state.central }, state.centralTabs); return { getSheetByName: n => (tabs[n] ? { getName: () => n, getDataRange: () => ({ getValues: () => tabs[n] }) } : null) }; },
+      // state.centralTabs = 应用中心其它分页（设定、年份）
       create: n => { const s = new Spreadsheet(n); created.push(s); return s; },
       flush() { state.flushes = (state.flushes || 0) + 1; },
       Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' },
@@ -165,18 +166,22 @@ function makeEnv(opts) {
       DigestAlgorithm: { MD5: 'MD5' }, Charset: { UTF_8: 'UTF_8' },
     },
     UrlFetchApp: { fetch: url => { if (!state.fetch) throw new Error('测试：没有网络'); const r = state.fetch(url); return { getResponseCode: () => r.code, getContentText: () => r.text }; } },
-    LockService: { getScriptLock: () => ({ waitLock() { if (state.locked) throw new Error('锁住了'); state.locked = true; }, tryLock() { return !state.locked && (state.locked = true); }, releaseLock() { state.locked = false; } }) },
+    LockService: { getScriptLock: () => ({ waitLock() { if (state.locked) throw new Error('锁住了'); state.locked = true; }, tryLock() { return !state.locked && (state.locked = true); }, releaseLock() { state.locked = false; } }), getUserLock: () => ({ tryLock: () => !state.userLocked && (state.userLocked = true), releaseLock() { state.userLocked = false; } }) },
     CacheService: { getScriptCache: () => ({
       get: k => (state.cache.has(k) ? state.cache.get(k) : null),
       put: (k, v) => state.cache.set(k, v),
       removeAll: ks => ks.forEach(k => state.cache.delete(k)),
       remove: k => state.cache.delete(k),
     }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in state.props ? state.props[k] : null), setProperty: (k, v) => { state.props[k] = String(v); } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in state.props ? state.props[k] : null), setProperty: (k, v) => { state.props[k] = String(v); }, deleteProperty: k => { delete state.props[k]; }, getKeys: () => Object.keys(state.props) }) },
+    MailApp: { sendEmail: m => { if (state.mailError) throw new Error(state.mailError); state.mails.push(m); }, getRemainingDailyQuota: () => 1500 },
+    CalendarApp: { getCalendarById: id => state.calendars[id] || null, getDefaultCalendar: () => ({}) },
     ScriptApp: {
       getService: () => ({ getUrl: () => 'https://script.google.com/a/macros/test.tjhs/s/TEST/exec' }),
       getProjectTriggers: () => state.triggers.slice(),
-      newTrigger: h => { const t = { h, id: 'trg' + state.triggers.length }; const b = { timeBased: () => b, onMonthDay: () => b, atHour: () => b, create: () => { const tr = { getHandlerFunction: () => h, getUniqueId: () => t.id }; state.triggers.push(tr); return tr; } }; return b; },
+      newTrigger: h => { const t = { h, id: 'trg' + state.triggers.length }; const b = { timeBased: () => b, onMonthDay: () => b, atHour: () => b, everyMinutes: () => b, create: () => { const tr = { getHandlerFunction: () => h, getUniqueId: () => t.id }; state.triggers.push(tr); return tr; } }; return b; },
+      AuthMode: { FULL: 'FULL' }, AuthorizationStatus: { REQUIRED: 'REQUIRED', NOT_REQUIRED: 'NOT_REQUIRED' },
+      getAuthorizationInfo: () => ({ getAuthorizationStatus: () => (state.needAuth ? 'REQUIRED' : 'NOT_REQUIRED'), getAuthorizationUrl: () => 'https://accounts.google.com/test' }),
       deleteTrigger: t => { state.triggers = state.triggers.filter(x => x !== t); },
     },
     HtmlService: {
@@ -186,13 +191,25 @@ function makeEnv(opts) {
       XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' },
     },
   };
+  // 假日历：state.calendars[id] = env.makeCalendar('名字')
+  const makeCalendar = (name, extra) => {
+    const cal = Object.assign({ events: [], getName: () => name, isMyPrimaryCalendar: () => false, isOwnedByMe: () => true,
+      getEvents: (a, b) => cal.events.filter(e => e.start < b && e.end > a),
+      createEvent(title, start, end, o) {
+        if (cal.failAfter !== undefined && cal.failAfter-- <= 0) throw new Error('短时间内新增太多活动');
+        const e = { title, start, end, location: (o || {}).location || '', description: (o || {}).description || '' };
+        Object.assign(e, { getTitle: () => e.title, getStartTime: () => e.start, getEndTime: () => e.end, getDescription: () => e.description, deleteEvent() { cal.events = cal.events.filter(x => x !== e); } });
+        cal.events.push(e); return e;
+      } }, extra);
+    return cal;
+  };
   // 假的「现在」：测试可以固定日期
   if (state.now) {
     const RealDate = Date;
     ctx.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(state.now); } static now() { return new RealDate(state.now).getTime(); } };
   }
   vm.createContext(ctx);
-  return { ctx, ss, state, created, OWNER, Sheet, Spreadsheet };
+  return { ctx, ss, state, created, makeCalendar, OWNER, Sheet, Spreadsheet };
 }
 
 /** 载入 apps-script 里全部 .js / .gs（跟线上一样共享全局作用域） */

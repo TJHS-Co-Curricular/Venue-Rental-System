@@ -56,7 +56,7 @@ function exportYearMatrix_(year) {
     throw new Error(`⛔ ${y} 年没有任何借用记录或特殊状态（借用记录只保留今年和去年，可能已经被清理）。`);
   }
 
-  const exportedAt = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm");
+  const exportedAt = Utilities.formatDate(new Date(), tz, "dd.MM.yyyy HH:mm");
   const fileName = `场地借用矩阵-${y}（导出 ${exportedAt}）`;
   const out = SpreadsheetApp.create(fileName);
 

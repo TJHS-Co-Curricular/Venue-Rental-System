@@ -46,6 +46,7 @@ function freshEnv(opts) {
   const PUBLIC_OK = [
     'doGet', 'onOpen', 'onEdit',                        // 页面入口、简易触发器
     'cleanupOldTrashAndAuditLogs',                       // 定时触发器（里面用 isGenuineTriggerEvent_ 检查）
+    'venueTimerTick',                                    // 同上：每 5 分钟（Notify.js）
     'getPublicData',                                     // 公开资料的唯一出口（白名单，Public.js）
     'getTvBoardWeekData',                                // 过渡：旧的电视看板网页叫这个，转给 getPublicData
     'getWebAppUrl',                                      // 只回传网址（电视看板重新载入前检查网络）
@@ -513,6 +514,156 @@ function freshEnv(opts) {
   console.error = ce; state.central = table();
   ok('统一权限：恢复后马上能用', isAdm('c1@test.tjhs'));
   ok('统一权限：清空 → 退回《系统设定》的名单', as(OWNER, () => g.saveCentralPermUrl('')).connected === false && isAdm(ADMIN) && !isAdm('c1@test.tjhs') && as(ADMIN, () => g.getSystemSettings()).sections.admins.rows.length === 2);
+}
+
+/* ===== 7c. 共用格式版本、年份锁、检查授权（维护者定 2026-12-30，CCA-System/CLAUDE.md；场地借用 2026-12-31 加入） ===== */
+{
+  const env = freshEnv(), { g, as, state, ss } = env, URL_ = 'https://docs.google.com/spreadsheets/d/TESTTESTTESTTESTTESTTEST/edit';
+  const rec = (d, e, v) => ({ venues: [v || 'A101'], useDate: d, endDate: e, event: '测试', unit: '01-测试单位甲', timeStart: '08:00', timeEnd: '09:00' });
+  const add = (d, e) => as(ADMIN, () => g.createRecord(rec(d, e)));
+  const st = (d, e) => as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['A101'], statusNames: ['维修'], useDate: d, endDate: e }));
+  add('2026-12-30'); add('2027-01-05'); st('2026-12-30');
+  state.central = [['邮箱', '姓名', '状态', 'venue'], [ADMIN, '测试主任', '使用中', '管理员']];
+  const lock = rows => { state.centralTabs = Object.assign({}, state.centralTabs, { 年份: [['年份', '状态']].concat(rows) }); state.cache.clear(); };
+  lock([['2026', '锁住']]);
+  ok('年份锁：没接上应用中心 = 不锁', add('2026-12-29').success);
+  as(OWNER, () => g.saveCentralPermUrl(URL_));
+  const n = () => ss.getSheetByName('2026-12').getLastRow() + '|' + ss.getSheetByName('2027-01').getLastRow() + '|' + ss.getSheetByName('特殊状态').getLastRow();
+  const before = n(), R = /2026 年已经锁住/;
+  const r26 = as(ADMIN, () => g.adminReadMonth('2026-12'))[0], r27 = as(ADMIN, () => g.adminReadMonth('2027-01'))[0];
+  const s26 = as(ADMIN, () => g.readSpecialStatusList())[0];
+  throws('年份锁：不能新增', () => add('2026-12-20'), R);
+  throws('年份锁：跨年的一批，有一天锁住就整批不写', () => add('2026-12-31', '2027-01-02'), R);
+  throws('年份锁：不能修改', () => as(ADMIN, () => g.updateRecord(r26.ID, rec('2026-12-30'))), R);
+  throws('年份锁：不能把别年的借用改进来', () => as(ADMIN, () => g.updateRecord(r27.ID, rec('2026-12-10'))), R);
+  throws('年份锁：不能把锁住的借用改去别年', () => as(ADMIN, () => g.updateRecord(r26.ID, rec('2027-01-20'))), R);
+  throws('年份锁：不能删除，系统账号也一样', () => as(OWNER, () => g.batchDeleteRecords([r26.ID])), R);
+  throws('年份锁：不能整批修改', () => as(ADMIN, () => g.updateBatch(r26.系统时间戳, [r26], rec('2027-01-20'))), R);
+  throws('年份锁：不能整批移动', () => as(ADMIN, () => g.moveBatch(r26.系统时间戳, [r26], r26.ID, 'A101', '2027-01-20')), R);
+  throws('年份锁：不能新增特殊状态', () => st('2026-12-20'), R);
+  throws('年份锁：不能取消特殊状态', () => as(ADMIN, () => g.deleteSpecialStatusEntries([s26.id])), R);
+  ok('年份锁：上面全部没有写进去', n() === before, [before, n()]);
+  ok('年份锁：别的年份照常', add('2027-01-20').success && as(ADMIN, () => g.updateRecord(r27.ID, rec('2027-01-06'))).success);
+  ok('年份锁：锁住的还看得到', as('', () => g.getPublicData('monthRecords', '2026-12')).length === 2);
+  lock([['2026', '使用中'], ['2026', '锁住']]);
+  ok('年份锁：同一年只认第一行；解锁后可以改', add('2026-12-20').success);
+  delete state.centralTabs.年份; state.cache.clear();
+  ok('年份锁：应用中心还没有「年份」分页 = 不锁', add('2026-12-21').success);
+
+  const isAdm = u => { try { as(u, () => g.adminReadMonth('2027-01')); return true; } catch (e) { return false; } };
+  const format = v => { state.centralTabs = { 设定: [['项目', '值'], ['共用格式版本', v]] }; state.cache.clear(); };
+  format('1'); ok('格式版本：一样 → 照常读', isAdm(ADMIN));
+  const ce = console.error; console.error = () => {};
+  format('2');
+  ok('格式版本：比较大 → 不放行任何人，系统账号除外', !isAdm(ADMIN) && isAdm(OWNER));
+  ok('格式版本：被挡的页面、系统设定都写明原因', /应用中心的格式改了，请更新这个系统/.test(as(ADMIN, () => g.doGet({ parameter: {} })).getContent()) && /格式改了/.test(as(OWNER, () => g.getSystemSettings()).central.error));
+  throws('格式版本：不知道年份有没有锁 → 先不能保存', () => as(OWNER, () => g.createRecord(rec('2027-02-01'))), /先不能保存/);
+  ok('格式版本：公开页面照常', as('', () => g.getPublicData('venues')).length === 3);
+  console.error = ce; format('1');
+
+  let shown = ''; const menu = [];
+  const m = { createMenu: () => m, addItem: (a, b) => { menu.push(b); return m; }, addSeparator: () => m, addToUi() {}, alert: t => { shown = t; } };
+  env.ctx.SpreadsheetApp.getUi = () => m;
+  state.fetch = () => ({ code: 200, text: 'BEGIN:VCALENDAR' });
+  g.onOpen(); ok('检查授权：选单有这一项', menu.includes('appMenuAuth'));
+  throws('检查授权：不是管理员不能用', () => as(NOBODY, () => g.appMenuAuth()), /权限不足/);
+  as(ADMIN, () => g.appMenuAuth());
+  ok('检查授权：一般管理员按不会装定时器', !state.triggers.length && /・ 定时器/.test(shown), shown);
+  as(OWNER, () => g.appMenuAuth());
+  ok('检查授权：都好了，每样一行', /^授权都好了/.test(shown) && !/✘/.test(shown) && ['授权状态', '本系统试算表', '统一权限试算表', '假期订阅', '寄信', 'Google 日历', '定时器'].every(x => new RegExp('^[✔・] ' + x, 'm').test(shown)), shown);
+  as(OWNER, () => g.appMenuAuth());
+  ok('检查授权：再按一次不会装第二个定时器', state.triggers.length === 1);
+  state.needAuth = true; as(OWNER, () => g.appMenuAuth());
+  ok('检查授权：还没授权 → 给网址', /授权还没完成/.test(shown) && /https:\/\/accounts\.google\.com\/test/.test(shown));
+}
+
+/* ===== 7d. 每日场地安排电邮、写进日历（维护者定 2026-12-31，R-NT-01 ~ 05） ===== */
+{
+  const at = t => new Date(t + '+08:00').toISOString();
+  const env = freshEnv({ now: at('2026-12-31T06:00:00') }), { g, as, state } = env;
+  const ce = console.error; console.error = () => {};
+  g.ensureNotifyTrigger_();
+  const tick = () => as('', () => g.venueTimerTick({ triggerUid: 'trg0' }));
+  // 每批错开一秒：批次靠系统时间戳分辨
+  const book = (v, d, e, s, t, ev) => { state.now = new Date(Date.parse(state.now) + 1000).toISOString(); return as(ADMIN, () => g.createRecord({ venues: v, useDate: d, endDate: e, event: ev, unit: '01-测试单位甲', timeStart: s, timeEnd: t })); };
+  book(['大礼堂'], '2026-12-31', '', '14:00', '16:00', '下午活动'); book(['大礼堂'], '2026-12-31', '', '08:00', '10:00', '早上活动');
+  book(['A101'], '2026-12-31', '', '08:00', '10:00', '课室活动'); book(['大礼堂'], '2027-01-01', '2027-01-02', '09:00', '10:00', '新年活动');
+  throws('定时器：别人从浏览器叫会被挡', () => as(ADMIN, () => g.venueTimerTick({ triggerUid: '假的' })), /拥有者/);
+
+  const save = (rows, u) => { const s = as(OWNER, () => g.getSystemSettings()).sections.notifyEmails; return as(u || ADMIN, () => g.saveSystemSettingsSection('notifyEmails', rows, s.stamp)); };
+  state.now = at('2026-12-31T06:31:00'); tick();
+  ok('电邮：名单空白 = 不寄', !state.mails.length);
+  throws('电邮：收件人格式不对整批不写', () => save([{ email: 'a@test.tjhs, b@test.tjhs', name: '' }]), /邮箱格式/);
+  throws('电邮：不是管理员不能改名单', () => save([], NOBODY), /权限不足/);
+  save([{ email: 'X1@test.tjhs', name: '测试甲' }, { email: 'x2@test.tjhs', name: '' }]);
+  state.now = at('2026-12-31T06:29:00'); tick(); ok('电邮：6:30 以前不寄', !state.mails.length);
+  state.now = at('2026-12-31T06:30:00'); state.mailError = '额度用完'; tick();
+  ok('电邮：寄不出去会记下原因', /额度用完/.test(as(ADMIN, () => g.getSystemSettings()).notify.digest.text) && !state.mails.length);
+  state.mailError = ''; tick(); tick();
+  ok('电邮：下一次自动再试，一天只寄一封，两位都收到', state.mails.length === 1 && state.mails[0].to === 'x1@test.tjhs,x2@test.tjhs', state.mails);
+  const b = state.mails[0].body, hall = (day, h) => b.split('【明日】')[day].split('【' + h + '】:')[1].split('📌')[0];
+  ok('电邮：标题是今日、明日', /^【今日】 \(31\.12\.2026\) 场地安排/.test(b) && b.includes('【明日】 (01.01.2027) 场地安排'), b);
+  ok('电邮：没有活动写「无备注」', /\(今日无备注\)/.test(hall(0, '大讲堂')) && /\(明日无备注\)/.test(hall(1, '伯才堂')));
+  ok('电邮：同一个礼堂照时间排，每栏都有', hall(0, '大礼堂').indexOf('早上活动') < hall(0, '大礼堂').indexOf('下午活动') &&
+    hall(0, '大礼堂').includes('单位 ：01-测试单位甲\n活动 ：早上活动\n场地 ：大礼堂\n时间 ：08:00-10:00\n填写 ：测试主任\n日期 ：31.12.2026'), hall(0, '大礼堂'));
+  ok('电邮：只有三个礼堂，没有 email', !/课室活动|@/.test(b));
+  state.now = at('2027-01-01T12:00:00'); tick(); ok('电邮：过了中午不补寄', state.mails.length === 1);
+  state.now = at('2027-01-02T06:33:00'); tick(); ok('电邮：第二天照寄', state.mails.length === 2);
+  as(ADMIN, () => g.sendTestDigest()); ok('电邮：试寄只寄给按的人', state.mails[2].to === ADMIN);
+
+  state.now = at('2026-12-31T13:00:00');
+  const ID = 'venue@group.calendar.google.com', cal = state.calendars[ID] = env.makeCalendar('场地');
+  state.calendars['main@test.tjhs'] = env.makeCalendar('主日历', { isMyPrimaryCalendar: () => true });
+  state.calendars['other@test.tjhs'] = env.makeCalendar('别人的', { isOwnedByMe: () => false });
+  throws('日历：只有系统账号能改', () => as(ADMIN, () => g.saveCalendarTarget(ID)), /系统账号/);
+  throws('日历：打不开就不保存', () => as(OWNER, () => g.saveCalendarTarget('no@group.calendar.google.com')), /没有保存/);
+  throws('日历：不能用系统账号的主日历', () => as(OWNER, () => g.saveCalendarTarget('main@test.tjhs')), /主日历/);
+  throws('日历：不能写进别人的日历', () => as(OWNER, () => g.saveCalendarTarget('other@test.tjhs')), /不是系统账号建立/);
+  tick(); ok('日历：没设定就不写', !cal.events.length);
+  as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['大礼堂'], statusNames: ['维修'], useDate: '2026-12-31' }));
+  cal.createEvent('别人手动加的', new Date(2026, 11, 31, 8), new Date(2026, 11, 31, 9), {});
+  as(OWNER, () => g.saveCalendarTarget(ID)); tick();
+  const list = () => cal.events.map(e => e.title.replace('大礼堂 · ', '') + ' ' + e.start.getDate() + ' ' + e.start.getHours() + '-' + e.end.getHours()).sort().join('；');
+  ok('日历：接上后写进三个礼堂的借用；课室、特殊状态不写', list() === ['下午活动 31 14-16', '早上活动 31 8-10', '新年活动 1 9-10', '新年活动 2 9-10', '别人手动加的 31 8-9'].sort().join('；'), list());
+  ok('日历：只写姓名，不写 email', cal.events.every(e => !/@/.test(e.description)) && /填写：测试主任/.test(cal.events[1].description));
+  const same = cal.events.slice(); as(OWNER, () => g.calendarMarkAll_()); tick();
+  ok('日历：没有改变就完全不动', cal.events.length === same.length && cal.events.every((e, i) => e === same[i]));
+  const find = (mk, ev) => as(ADMIN, () => g.adminReadMonth(mk)).find(r => r.活动 === ev);
+  const x = find('2026-12', '早上活动');
+  as(ADMIN, () => g.updateRecord(x.ID, { venues: ['大礼堂'], useDate: '2027-01-04', event: '早上活动改', unit: x.单位, timeStart: '10:00', timeEnd: '11:00', filler: x.填写人 }));
+  as(ADMIN, () => g.batchDeleteRecords([find('2026-12', '下午活动').ID])); tick();
+  ok('日历：修改（换月份）、删除跟着变，手动加的留着', list() === ['早上活动改 4 10-11', '新年活动 1 9-10', '新年活动 2 9-10', '别人手动加的 31 8-9'].sort().join('；'), list());
+  const y = find('2027-01', '新年活动'), batch = as(ADMIN, () => g.readBatch(y.系统时间戳));
+  as(ADMIN, () => g.moveBatch(y.系统时间戳, batch, batch[0].ID, '大礼堂', '2027-02-01')); tick();
+  ok('日历：整批移动跟着变', cal.events.filter(e => /新年活动/.test(e.title) && e.start.getMonth() === 1).length === 2 && cal.events.length === 4, list());
+  const z = as(ADMIN, () => g.readBatch(y.系统时间戳));
+  as(ADMIN, () => g.updateBatch(y.系统时间戳, z, { venues: ['大礼堂'], useDate: '2027-02-10', event: '新年活动', unit: 'x', timeStart: '09:00', timeEnd: '10:00' })); tick();
+  ok('日历：整批修改跟着变', cal.events.filter(e => /新年活动/.test(e.title)).map(e => e.start.getDate()).join() === '10', list());
+  cal.events.find(e => /早上活动改/.test(e.title)).title = '在日历里乱改'; as(OWNER, () => g.calendarMarkAll_()); tick();
+  ok('日历：在日历里改的会被盖回来', /早上活动改/.test(list()) && !/乱改/.test(list()));
+
+  cal.failAfter = 2; ok('日历：写不进去也不影响借用', book(['大礼堂'], '2027-03-01', '2027-03-05', '08:00', '09:00', '连续活动').count === 5);
+  tick(); const s1 = as(ADMIN, () => g.getSystemSettings()).notify;
+  ok('日历：失败记下原因，留着再试', !s1.calendar.ok && s1.pending === 1, s1);
+  delete cal.failAfter; tick();
+  ok('日历：下次接着写完，不重复', cal.events.filter(e => /连续活动/.test(e.title)).length === 5 && as(ADMIN, () => g.getSystemSettings()).notify.pending === 0);
+  book(['大礼堂'], '2027-04-01', '2027-06-30', '08:00', '09:00', '很多天'); tick(); tick();
+  ok('日历：一次最多改 100 个，剩下的下次做，不重复', cal.events.filter(e => /很多天/.test(e.title)).length === 91);
+  ok('日历：ID 只给系统账号看', as(ADMIN, () => g.getSystemSettings()).notify.calendarId === undefined && as(OWNER, () => g.getSystemSettings()).notify.calendarId === ID);
+  as(OWNER, () => g.saveCalendarTarget('')); const c0 = cal.events.length; book(['大礼堂'], '2027-07-01', '', '08:00', '09:00', '停止后'); tick();
+  ok('日历：清空后不再写，也不留标记', cal.events.length === c0 && !Object.keys(state.props).some(k => /^CAL_DIRTY/.test(k)));
+  console.error = ce;
+}
+
+/* ===== 7e. 日期、时间写法（维护者定 2026-12-30） ===== */
+{
+  const js = /<script>([\s\S]*?)<\/script>/.exec(read('Theme.html'))[1].split('/* 主题切换')[0];
+  const f = new Function(js + '; return { vrDate, vrDateIn, vrTimeIn };')();
+  ok('日期：显示 DD.MM.YYYY', f.vrDate('2027-01-05') === '05.01.2027' && f.vrDate('') === '' && f.vrDate(undefined) === '');
+  ok('日期：打的换成 yyyy-MM-dd', f.vrDateIn('5.1.2027') === '2027-01-05' && f.vrDateIn(' 05/01/2027 ') === '2027-01-05');
+  ok('日期：打错的不接受', ['31.02.2027', '2027-01-05', '5.1.27', '5.13.2027', 'x', ''].every(x => f.vrDateIn(x) === ''));
+  ok('时间：换成 24 小时 HH:MM', f.vrTimeIn('8:00') === '08:00' && f.vrTimeIn('0830') === '08:30' && f.vrTimeIn('24:00') === '' && f.vrTimeIn('8') === '');
+  ok('日期：网页不用浏览器的日期、时间格', htmlFiles.every(x => !/type="(date|time)"/.test(read(x))));
 }
 
 /* ===== 8. 项目结构 ===== */

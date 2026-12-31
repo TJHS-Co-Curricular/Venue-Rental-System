@@ -25,6 +25,8 @@ function onOpen(e) {
       .addSeparator()
       .addItem("🌐 打开管理端 / 公众页面", "menuOpenPages")
       .addItem("🔄 清除设定缓存（改了颜色马上生效）", "menuClearConfigCache")
+      .addSeparator()
+      .addItem("🔑 检查 / 更新授权", "appMenuAuth")
       .addToUi();
   } catch (err) {
     // 不是在试算表里打开（例如从编辑器直接运行）就没有菜单可加，忽略
@@ -96,6 +98,68 @@ function menuClearConfigCache() {
     "下次打开或刷新网页就会读到最新的场地、单位颜色、假期、特殊状态设定。",
     "🔄 已清除设定缓存",
     5,
+  );
+}
+
+/**
+ * 检查 / 更新授权（维护者定 2026-12-30，写法照 CCA-Portal）：程序加了新权限后，系统账号按一次就好。
+ * Google 会先自己跳出「需要授权」，允许之后这里把每样服务实际用一次；系统账号按还会装好 5 分钟定时器。
+ */
+function appMenuAuth() {
+  requireAdmin_();
+  SpreadsheetApp.getUi().alert(authReport_());
+}
+
+/** 每样服务用一次，一样一行（纯文字） */
+function authReport_() {
+  const lines = [];
+  let need = false;
+  const check = (label, fn) => {
+    try {
+      lines.push(fn());
+    } catch (e) {
+      lines.push(`✘ ${label}：${e.message}`);
+    }
+  };
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  check("授权状态", () => {
+    const info = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL);
+    need = info.getAuthorizationStatus() === ScriptApp.AuthorizationStatus.REQUIRED;
+    return need ? "✘ 还要授权：请打开这个网址按「允许」：" + info.getAuthorizationUrl() : "✔ 授权状态：不用再授权";
+  });
+  check("本系统试算表", () => "✔ 本系统试算表：读得到（" + ss.getName() + "）");
+  check("统一权限试算表", () => {
+    if (!centralUrl_()) return "・ 统一权限试算表：没有设定（用本系统自己的管理员名单）";
+    centralFetch_(centralUrl_());
+    return "✔ 统一权限试算表：读得到，有 " + APP_PERM_CODE + " 那一栏，共用格式版本对";
+  });
+  check("假期订阅", () => {
+    const bad = loadHolidayFeeds_(true).feeds.filter((f) => f.error);
+    return bad.length ? "・ 假期订阅：" + bad.map((f) => f.name + "（" + f.error + "）").join("、") : "✔ 假期订阅：连得到";
+  });
+  check("寄信", () => "✔ 寄信：可以（今天还能寄给 " + MailApp.getRemainingDailyQuota() + " 人）");
+  check("Google 日历", () => {
+    const id = calendarId_();
+    if (!id) {
+      CalendarApp.getDefaultCalendar();
+      return "・ Google 日历：可以用，还没设定要写进哪个日历（系统设定 › 通知与日历）";
+    }
+    const calendar = CalendarApp.getCalendarById(id);
+    if (!calendar) throw new Error("打不开设定的日历");
+    return "✔ Google 日历：打得开（" + calendar.getName() + "）";
+  });
+  check("定时器", () => {
+    // 定时器属于按的人，只能由系统账号装：别人装的读不到资料，也会重复寄信
+    const owner = ss.getOwner();
+    if (!owner || String(owner.getEmail()).toLowerCase() !== String(Session.getActiveUser().getEmail()).toLowerCase()) {
+      return "・ 定时器：要用系统账号（试算表拥有者）按这一项才会安装";
+    }
+    return ensureNotifyTrigger_() ? "✔ 定时器：已装好（每 5 分钟）" : "✔ 定时器：已经在（每 5 分钟）";
+  });
+  return (
+    (need ? "授权还没完成。" : lines.some((l) => l[0] === "✘") ? "有项目不能用，请看 ✘ 那几行。" : "授权都好了。") +
+    `（${APP_NAME} v${APP_VERSION}）\n\n${lines.join("\n")}\n\n` +
+    "网页要用新的程序，还要到 Apps Script › 部署 › 管理部署 › 编辑 › 新版本。"
   );
 }
 
