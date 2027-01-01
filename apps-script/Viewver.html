@@ -8,6 +8,7 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <?!= include_('Theme'); ?>
   <?!= include_('Busy'); ?>
+  <?!= include_('Account'); ?>
   <style>
     :root {
       /* 🎨 跟矩阵总表（Table.html）共用同一套设计变量，两个公众页面看起来是同一个系统 */
@@ -19,36 +20,12 @@
     }
 
     body {
-      padding: 12px 16px;
       background-color: var(--bg);
-      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
       color: var(--text);
     }
 
-    .page-theme-btn {
-      position: absolute;
-      right: 6px;
-      font-size: 13px;
-      font-weight: 400;
-    }
-
-    .page-title {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      margin: 0 6px 10px;
-      font-size: 22px;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .page-title .sub {
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--muted);
-      margin-left: 4px;
+    .page-body {
+      padding: 12px 16px;
     }
 
     /* 📅 年 / 月下拉选单：放在日历工具列「今天」按钮旁边，跟矩阵总表一样 */
@@ -182,8 +159,8 @@
     }
 
     .fc-button-primary:hover {
-      background-color: var(--accent-ink) !important;
-      border-color: var(--accent-ink) !important;
+      background-color: var(--accent-hover) !important;
+      border-color: var(--accent-hover) !important;
     }
 
     .fc-button-primary:disabled {
@@ -230,7 +207,7 @@
     }
 
     @media (max-width: 640px) {
-      body {
+      .page-body {
         padding: 10px;
       }
     }
@@ -238,13 +215,8 @@
 </head>
 
 <body>
-
-  <div class="container-fluid p-0">
-    <div class="page-title">
-      📅 场地借用表 <span class="sub">月历视图 · 公众浏览</span>
-      <button type="button" class="theme-btn noprint page-theme-btn" id="themeBtn">🌓 自动</button>
-    </div>
-
+  <?!= bar ?>
+  <div class="page-body">
     <!-- 图例合成一条（2026-12-01）：哪一组没有内容就藏起那一组，两组都没有就整条藏起 -->
     <div class="unit-legend-row d-none" id="legendBar">
       <div class="legend-group d-none" id="unitLegendRow">
@@ -295,7 +267,7 @@
               <td class="fw-bold text-secondary text-nowrap" style="width: 1%;" id="modalTimeLabel">🕒 借用时间:</td>
               <td id="modalTime" class="text-danger fw-bold"></td>
             </tr>
-            <tr>
+            <tr id="modalFillerRow">
               <td class="fw-bold text-secondary text-nowrap" style="width: 1%;">✍️ 申请人员:</td>
               <td id="modalFiller" class="text-body"></td>
             </tr>
@@ -509,9 +481,40 @@
           ev.extendedProps.venues = venues;
           ev.extendedProps.filler = fillers.join('、') || '无';
         }
+        if (items[0].例常) ev.extendedProps.isRoutine = true;
+        ev.display = bookingDisplay(ev.extendedProps.unit, items[0].例常);
         events.push(ev);
       });
-      return events;
+      return events.concat(buildRoutineDayEvents(data));
+    }
+
+    // 🏫 学会的例常活动：同一天几十个学会，合成一项「例常活动 · N 个学会」，点开看全部；
+    // 选了某个单位才显示那个学会自己的那一项（bookingDisplay）
+    function buildRoutineDayEvents(data) {
+      const days = new Map();
+      data.filter(r => r.例常).forEach(r => {
+        if (!days.has(r.使用日期)) days.set(r.使用日期, new Map());
+        const lines = days.get(r.使用日期);
+        const key = r.单位 + '\u0001' + r.时间;
+        if (!lines.has(key)) lines.set(key, { unit: r.单位, time: r.时间, venues: [] });
+        lines.get(key).venues.push(r.场地);
+      });
+      return Array.from(days, ([date, map]) => {
+        const lines = Array.from(map.values()).sort((a, b) => a.unit.localeCompare(b.unit, 'zh') || a.time.localeCompare(b.time));
+        const clubs = new Set(lines.map(l => l.unit)).size;
+        return {
+          title: `🏫 例常活动 · ${clubs} 个学会`,
+          start: date,
+          allDay: true,
+          display: selectedUnit ? 'none' : 'auto',
+          extendedProps: {
+            isRoutineDay: true,
+            date: date,
+            clubs: clubs,
+            lines: lines.map(l => `${l.unit}：${l.venues.join('、')}（${l.time}）`)
+          }
+        };
+      });
     }
 
     // 一笔记录 → 一个 FullCalendar 事件（纯文本时间换成 ISO 时间）
@@ -720,15 +723,18 @@
         selectedUnit = unitSel.value;
         unitSel.classList.toggle('active', !!selectedUnit);
         calendar.getEvents().forEach(function (ev) {
-          if (ev.extendedProps.isBooking) ev.setProp('display', bookingDisplay(ev.extendedProps.unit));
+          const p = ev.extendedProps;
+          if (p.isBooking) ev.setProp('display', bookingDisplay(p.unit, p.isRoutine));
+          if (p.isRoutineDay) ev.setProp('display', selectedUnit ? 'none' : 'auto');
         });
       });
     }
 
     // 🏢 目前选的单位（空 = 全部）；借用事件按这个决定显示还是藏起
     let selectedUnit = '';
-    function bookingDisplay(unit) {
-      return !selectedUnit || unit === selectedUnit ? 'auto' : 'none';
+    function bookingDisplay(unit, isRoutine) {
+      if (isRoutine && !selectedUnit) return 'none'; // 全部单位时看合成的那一项
+      return !selectedUnit || vrSameUnit(unit, selectedUnit) ? 'auto' : 'none';
     }
 
     // 年份给今年前后各 3 年；日历翻到范围外的年份时也加进去
@@ -841,7 +847,15 @@
         eventClick: function (info) {
           const p = info.event.extendedProps;
           if (p.isHoliday) return; // 🏖️ 假期背景只是底色标示，没有明细可看
-          if (p.isSpecialStatus) {
+          document.getElementById('modalFillerRow').style.display = p.isRoutine || p.isRoutineDay ? 'none' : '';
+          if (p.isRoutineDay) {
+            setModalLabels('📍 学会和场地:', '📅 日期:', '');
+            document.getElementById('modalVenue').innerText = `${p.clubs} 个学会`;
+            document.getElementById('modalEvent').innerText = '🏫 例常活动';
+            document.getElementById('modalUnit').innerText = p.lines.join('\n');
+            document.getElementById('modalTime').innerText = vrDate(p.date);
+            document.getElementById('modalVenuesRow').style.display = 'none';
+          } else if (p.isSpecialStatus) {
             // 🚧 特殊状态（已合并）：同一个明细弹窗，栏位名称换成「场地 / 日期」，列出全部场地
             setModalLabels('📍 场地:', '📅 日期:', '');
             document.getElementById('modalVenue').innerText = p.venueText;
@@ -852,7 +866,7 @@
             document.getElementById('modalFiller').innerText = p.filler;
             document.getElementById('modalVenuesRow').style.display = 'none';
           } else {
-            setModalLabels('🏢 借用单位:', '🕒 借用时间:', '📝 填写日期:');
+            setModalLabels('🏢 借用单位:', '🕒 借用时间:', p.isRoutine ? '' : '📝 填写日期:');
             document.getElementById('modalVenue').innerText = p.venue;
             document.getElementById('modalEvent').innerText = p.event;
             document.getElementById('modalUnit').innerText = p.unit;

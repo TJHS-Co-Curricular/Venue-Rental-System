@@ -8,7 +8,7 @@
  *   - 参数先检查格式，区间最多 PUBLIC_MAX_RANGE_DAYS 天，避免有人一次读整个资料库。
  */
 
-const PUBLIC_RECORD_FIELDS = ["场地", "活动", "单位", "时间(开始)", "时间(结束)", "时间", "使用日期", "填写日期", "填写人"];
+const PUBLIC_RECORD_FIELDS = ["场地", "活动", "单位", "时间(开始)", "时间(结束)", "时间", "使用日期", "填写日期", "填写人", "例常"];
 const PUBLIC_MAX_RANGE_DAYS = 120;
 
 /** 公开页面叫的唯一函数：kind = 要哪一种资料（见 PUBLIC_DATA_KINDS） */
@@ -20,15 +20,15 @@ function getPublicData(kind, a, b) {
 
 const PUBLIC_DATA_KINDS = {
   venues: () => getVenuesFromSheet_(),
-  units: () => getUnitsFromSheet_(),
+  units: () => getUnitList_(),
   unitColors: () => getUnitColorMap_(),
   specialTypes: () => getSpecialStatusesFromSheet_(),
   holidays: () => getHolidaySettings_(),
-  monthRecords: (month) => readRecordsForMonth_(publicMonth_(month)).map(publicRecord_),
+  monthRecords: (month) => readRecordsForMonth_(publicMonth_(month)).concat(routineShowMonth_(month)).map(publicRecord_),
   monthStatus: (month) => readSpecialStatusForMonth_(publicMonth_(month)).map(publicStatus_),
   rangeRecords: (from, to) => {
     publicRange_(from, to);
-    return readRecordsForRange_(from, to).map(publicRecord_);
+    return readRecordsForRange_(from, to).concat(routineShow_(from, to)).map(publicRecord_);
   },
   rangeStatus: (from, to) => {
     publicRange_(from, to);
@@ -42,10 +42,10 @@ const PUBLIC_DATA_KINDS = {
   },
 };
 
-/** 管理端矩阵：这个月的完整记录（含 ID、系统时间戳、填写人 email），只给管理员 */
+/** 管理端矩阵：这个月的完整记录（含 ID、系统时间戳、填写人 email）+ 学会的例常活动（例常 = true，只能看不能改），只给管理员 */
 function adminReadMonth(monthKey) {
   requireAdmin_();
-  return readRecordsForMonth_(publicMonth_(monthKey));
+  return readRecordsForMonth_(publicMonth_(monthKey)).concat(routineShowMonth_(monthKey));
 }
 
 /**

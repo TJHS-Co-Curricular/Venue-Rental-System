@@ -138,8 +138,8 @@ function makeEnv(opts) {
     SpreadsheetApp: {
       getActiveSpreadsheet: () => ss, getActive: () => ss,
       // 假的「联课处应用中心」（统一权限）：state.central = 「权限」整页的值；没有 = 打不开
-      openById: () => { state.centralReads = (state.centralReads || 0) + 1; if (!state.central) throw new Error('没有权限打开'); const tabs = Object.assign({ 权限: state.central }, state.centralTabs); return { getSheetByName: n => (tabs[n] ? { getName: () => n, getDataRange: () => ({ getValues: () => tabs[n] }) } : null) }; },
-      // state.centralTabs = 应用中心其它分页（设定、年份）
+      openById: id => { const book = (state.books || {})[id]; if (book) return { getSheetByName: n => (book[n] ? { getName: () => n, getDataRange: () => ({ getValues: () => book[n] }) } : null) }; state.centralReads = (state.centralReads || 0) + 1; if (!state.central) throw new Error('没有权限打开'); const tabs = Object.assign({ 权限: state.central }, state.centralTabs); return { getSheetByName: n => (tabs[n] ? { getName: () => n, getDataRange: () => ({ getValues: () => tabs[n] }) } : null) }; },
+      // state.centralTabs = 应用中心其它分页（设定、年份）；state.books = { 试算表 ID: {分页: 值} } 别的试算表（学会申请）
       create: n => { const s = new Spreadsheet(n); created.push(s); return s; },
       flush() { state.flushes = (state.flushes || 0) + 1; },
       Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' },
@@ -167,9 +167,10 @@ function makeEnv(opts) {
     },
     UrlFetchApp: { fetch: url => { if (!state.fetch) throw new Error('测试：没有网络'); const r = state.fetch(url); return { getResponseCode: () => r.code, getContentText: () => r.text }; } },
     LockService: { getScriptLock: () => ({ waitLock() { if (state.locked) throw new Error('锁住了'); state.locked = true; }, tryLock() { return !state.locked && (state.locked = true); }, releaseLock() { state.locked = false; } }), getUserLock: () => ({ tryLock: () => !state.userLocked && (state.userLocked = true), releaseLock() { state.userLocked = false; } }) },
+    Logger: { log() {} },
     CacheService: { getScriptCache: () => ({
       get: k => (state.cache.has(k) ? state.cache.get(k) : null),
-      put: (k, v) => state.cache.set(k, v),
+      put: (k, v, t) => { (state.ttl = state.ttl || {})[k] = t; state.cache.set(k, v); },
       removeAll: ks => ks.forEach(k => state.cache.delete(k)),
       remove: k => state.cache.delete(k),
     }) },

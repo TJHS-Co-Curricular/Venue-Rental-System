@@ -84,7 +84,7 @@ function freshEnv(opts) {
   ok('外观：网页组件里不写死颜色（只在 Theme.html）', !hard.length, hard);
   const OLD = /var\(--(ink|page-bg|panel-bg|header-bg|grid-line|grid-line-soft|accent-dark)\)/;
   ok('外观：不再用旧的颜色变量名字', htmlFiles.every(f => !OLD.test(read(f))), htmlFiles.filter(f => OLD.test(read(f))));
-  ok('外观：每页都载入 Theme', htmlFiles.filter(f => f !== 'Theme.html' && f !== 'Busy.html').every(f => /include_\('Theme'\)/.test(read(f))));
+  ok('外观：每页都载入 Theme', htmlFiles.filter(f => !['Theme.html', 'Busy.html', 'Account.html'].includes(f)).every(f => /include_\('Theme'\)/.test(read(f))));
   // 本项目例外（CLAUDE.md）：Bootstrap 5.3.0、FullCalendar 6.1.8 从 jsdelivr 读，版本固定；其他外网资源一律不准
   const CDN_OK = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(bootstrap@5\.3\.0|fullcalendar@6\.1\.8|@fullcalendar\/core@6\.1\.8)\//;
   const ext = []; htmlFiles.forEach(f => { for (const m of read(f).matchAll(/<(?:script|link)[^>]+(?:src|href)="(https?:[^"]+)"/g)) if (!CDN_OK.test(m[1])) ext.push(f + ' ' + m[1]); });
@@ -97,17 +97,25 @@ function freshEnv(opts) {
     while ((m = re.exec(src))) { code += 'out += ' + JSON.stringify(src.slice(i, m.index)) + ';\n'; code += m[1] ? 'out += (' + m[2].replace(/;\s*$/, '') + ');\n' : m[2] + '\n'; i = re.lastIndex; }
     return new Function(...Object.keys(vars), code + 'out += ' + JSON.stringify(src.slice(i)) + ';\nreturn out;')(...Object.values(vars));
   };
-  const V = { ver: '9.9.9', year: '2026', name: '测试系统' };
+  const barEnv = freshEnv(), barOf = (u, p) => barEnv.as(u, () => barEnv.g.appBar_(p));
+  const V = { ver: '9.9.9', year: '2026', name: '测试系统', bar: barOf(ADMIN, 'admin') };
   const pages = ['Admin', 'Settings', 'Table', 'Viewver', 'TVBoard'];
   const out = {}; let syn = '';
   pages.forEach(p => {
-    out[p] = render(p + '.html', V);
+    out[p] = render(p + '.html', p === 'TVBoard' ? Object.assign({}, V, { bar: '' }) : V);
     try { new Function([...out[p].matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x => x[1]).join('\n;\n')); } catch (e) { syn += p + '：' + e.message + '  '; }
   });
   ok('网页：每页的程序语法都对', !syn, syn);
   ok('外观：页脚 © 年份 循人中学 · 程序名 · v版本号', pages.every(p => /© 2026 循人中学 · 测试系统 · v9\.9\.9/.test(out[p])), pages.filter(p => !/© 2026 循人中学/.test(out[p])));
   // 本项目例外：电视看板挂在墙上没人按，不放切换按钮，跟着电视的系统设定
-  ok('外观：右上角有「自动 / 亮 / 暗」切换（电视看板除外）', pages.filter(p => p !== 'TVBoard').every(p => /id="themeBtn"/.test(out[p])));
+  ok('外观：右上角有「自动 / 亮 / 暗」切换（电视看板除外）', pages.filter(p => p !== 'TVBoard').every(p => (out[p].match(/<button[^>]*id="themeBtn"/g) || []).length === 1));
+  // 顶栏跟联课处其它系统一样（维护者定 2027-01-01，R-UI-01）
+  const names = h => [...h.matchAll(/<a href="([^"]*)"[^>]*>([^<]+)<\/a>/g)].map(x => x[2]).join();
+  ok('顶栏：管理员看到四个，系统设定在最后', names(barOf(ADMIN, 'table')) === '日历,总表,借用管理,系统设定', barOf(ADMIN, 'table'));
+  ok('顶栏：没登入、不在名单的人只有日历和总表', ['', NOBODY].every(u => names(barOf(u, 'view')) === '日历,总表' && !/settings|借用管理/.test(barOf(u, 'view'))));
+  ok('顶栏：现在这一页有标记，只有一个', ['view', 'table', 'admin', 'settings'].every(p => (barOf(ADMIN, p).match(/aria-current="page"/g) || []).length === 1) && /class="on" aria-current="page">总表</.test(barOf('', 'table')));
+  ok('顶栏：每页一条，电视看板没有', pages.every(p => (out[p].match(/<nav class="appbar/g) || []).length === (p === 'TVBoard' ? 0 : 1)));
+  ok('外观：跟其它系统同一份校蓝；电视看板照旧', /--accent: #1f4e79/.test(th) && /--bar-bg: #12304d/.test(th) && /<html data-skin="tv">/.test(read('TVBoard.html')) && /:root\[data-skin="tv"\] \{[^}]*--accent: #2f6fed/.test(th));
 }
 
 /* ===== 2. 权限与页面 ===== */
@@ -170,6 +178,17 @@ function freshEnv(opts) {
   const nb = g.readRecordsForMonth_('2026-12').filter(x => x.系统时间戳 === stamp);
   ok('整批：沿用系统时间戳、换成新设定', nb.length === 2 && nb.every(x => x.活动 === '整批改' && x.场地 === 'A102'), nb);
   throws('整批：别人改过就拒绝', () => as(ADMIN, () => g.updateBatch(stamp, ['ID_不存在'], { venues: ['A102'], useDate: '2026-12-28', event: 'x', unit: 'y', timeStart: '15:00', timeEnd: '16:00' })), /⛔/);
+}
+
+/* ===== 3a. 每月清理不删借用记录（维护者定 2027-01-01，R-CU-02） ===== */
+{
+  const { g, as, ss } = freshEnv();
+  const old = ss.insertSheet('2020-01'), log = ss.insertSheet('操作日志');
+  old.put(1, 1, 'ID', true); old.put(2, 1, 'ID_x', true);
+  log.put(1, 1, '时间', true); log.put(2, 1, '2020-01-01 08:00:00', true);
+  as(OWNER, () => g.cleanupOldTrashAndAuditLogs());
+  ok('清理：很久以前的借用月份表还在', !!ss.getSheetByName('2020-01') && ss.getSheetByName('2020-01').rows().length === 1);
+  ok('清理：操作日志照旧只留 3 个月', ss.getSheetByName('操作日志').rows().length === 0);
 }
 
 /* ===== 3b. 移动一笔（R-BK-23，维护者定 2026-12-27）：updateRecord 带 expected ===== */
@@ -552,7 +571,7 @@ function freshEnv(opts) {
   ok('年份锁：应用中心还没有「年份」分页 = 不锁', add('2026-12-21').success);
 
   const isAdm = u => { try { as(u, () => g.adminReadMonth('2027-01')); return true; } catch (e) { return false; } };
-  const format = v => { state.centralTabs = { 设定: [['项目', '值'], ['共用格式版本', v]] }; state.cache.clear(); };
+  const format = v => { state.centralTabs = { 设定: [['项目', '值'], ['共用格式版本', v]], 学会: [['代码', '学会名称', '状态']] }; state.cache.clear(); };
   format('1'); ok('格式版本：一样 → 照常读', isAdm(ADMIN));
   const ce = console.error; console.error = () => {};
   format('2');
@@ -576,6 +595,152 @@ function freshEnv(opts) {
   ok('检查授权：再按一次不会装第二个定时器', state.triggers.length === 1);
   state.needAuth = true; as(OWNER, () => g.appMenuAuth());
   ok('检查授权：还没授权 → 给网址', /授权还没完成/.test(shown) && /https:\/\/accounts\.google\.com\/test/.test(shown));
+}
+
+/* ===== 7c-2. 学会的例常活动：从应用中心读（维护者定 2027-01-01，R-RT-01 ~ 05） ===== */
+{
+  const env = freshEnv({ now: '2027-01-05T02:00:00Z' }), { g, as, state, ss } = env, URL_ = 'https://docs.google.com/spreadsheets/d/TESTTESTTESTTESTTESTTEST/edit';
+  const rec = (d, s, e, o) => Object.assign({ venues: ['A101'], useDate: d, event: '测试', unit: '01-测试单位甲', timeStart: s, timeEnd: e }, o);
+  // 每批错开一秒：批次靠系统时间戳分辨
+  const add = (d, s, e, o) => { state.now = new Date(Date.parse(state.now) + 1000).toISOString(); return as(ADMIN, () => g.createRecord(rec(d, s, e, o))); };
+  const pub = (k, a, b) => as('', () => g.getPublicData(k, a, b)).filter(r => r.例常);
+  const DAYS = ['编号', '名称', '日期', '状态', '更新时间'], RV = ['编号', '年份', '学会代码', '星期', '场地', '开始', '结束', '状态', '备注', '更新时间'];
+  // 2027-01-05、12 是星期二；01-09 是星期六
+  const tabs = {
+    学会: [['代码', '学会名称', '组别', '状态'], ['Z01', '测试学会甲', '', '使用中'], ['Z02', '测试学会乙', '', '使用中'], ['Z03', '测试学会丙', '', '停用']],
+    例常活动: [DAYS, ['ACT001', '第一次', '2027-01-05', '有效', ''], ['ACT002', '第二次', '2027-01-09', '有效', ''], ['ACT003', '第三次', '2027-01-12', '已取消', ''], ['ACT004', '旧', '2026-01-06', '有效', '']],
+    例常活动场地: [RV,
+      ['RV0001', '2027', 'Z01', '星期二', 'a 101', '14:00', '15:55', '使用中', '备注一', ''],
+      ['RV0002', '2027', 'Z02', '星期二', 'A101', '16:00', '17:00', '使用中', '', ''],
+      ['RV0003', '2027', 'Z02', '星期六', 'A102', '08:00', '10:00', '使用中', '', ''],
+      ['RV0004', '2027', 'Z02', '星期二', 'A102', '08:00', '10:00', '停用', '', ''],
+      ['RV0005', '2026', 'Z02', '星期二', 'A102', '08:00', '10:00', '使用中', '', ''],
+      ['RV0006', '2027', 'Z02', '星期二', 'X999', '08:00', '10:00', '使用中', '', '']],
+  };
+  state.central = [['邮箱', '姓名', '状态', 'venue'], [ADMIN, '测试主任', '使用中', '管理员']];
+  state.centralTabs = tabs;
+  ok('例常：没接上应用中心 = 没有例常活动', pub('monthRecords', '2027-01').length === 0);
+  as(OWNER, () => g.saveCentralPermUrl(URL_)); state.cache.clear();
+
+  const jan = pub('monthRecords', '2027-01'), line = r => [r.场地, r.使用日期, r.单位, r.时间].join('|');
+  ok('例常：有效的日期 × 星期、年份对得上的使用中场地', JSON.stringify(jan.map(line)) === JSON.stringify(['A101|2027-01-05|Z01-测试学会甲|14:00-15:55', 'A101|2027-01-05|Z02-测试学会乙|16:00-17:00', 'X999|2027-01-05|Z02-测试学会乙|08:00-10:00', 'A102|2027-01-09|Z02-测试学会乙|08:00-10:00']), jan.map(line));
+  ok('例常：公开页面没有编号、备注', jan.every(r => r.ID === undefined && r.备注 === undefined));
+  ok('例常：跨年的区间各读各年；区间外的不要', JSON.stringify(pub('rangeRecords', '2026-12-28', '2027-01-05').map(r => r.使用日期)) === JSON.stringify(['2027-01-05', '2027-01-05', '2027-01-05']) && pub('rangeRecords', '2027-01-06', '2027-01-08').length === 0);
+  ok('例常：管理端看得到备注，标成例常', as(ADMIN, () => g.adminReadMonth('2027-01')).some(r => r.例常 && r.备注 === '备注一' && r.ID === 'RV0001|2027-01-05'));
+  ok('例常：不写进月份表', !ss.getSheetByName('2027-01'));
+
+  throws('例常：别人借用时间重叠 → 挡下，写明哪个学会', () => add('2027-01-05', '15:00', '16:00'), /05\.01\.2027 是「Z01-测试学会甲」例常活动的场地（14:00-15:55）/);
+  throws('例常：一批里有一天撞到，整批不写', () => add('2027-01-04', '14:00', '15:00', { endDate: '2027-01-06' }), /例常活动/);
+  ok('例常：被挡时什么都没写', !ss.getSheetByName('2027-01'));
+  ok('例常：同一间课室别的时段、取消的日期、停用的场地都可以借', add('2027-01-05', '10:00', '14:00').success && add('2027-01-12', '14:00', '15:00').success && add('2027-01-05', '08:00', '10:00', { venues: ['A102'] }).success);
+  ok('例常：学会借自己正在用的课室不算冲突', add('2027-01-05', '14:30', '15:30', { unit: 'Z01-测试学会甲' }).success);
+  ok('例常：旧写法（代码后面空格）也认得是同一个学会', add('2027-01-05', '15:30', '15:50', { unit: 'Z01 测试学会甲' }).success);
+  throws('例常：别的学会一样挡', () => add('2027-01-05', '16:30', '17:30', { unit: 'Z01-测试学会甲' }), /Z02-测试学会乙/);
+  const r12 = as(ADMIN, () => g.adminReadMonth('2027-01')).find(r => r.使用日期 === '2027-01-12');
+  throws('例常：不能改到撞例常活动', () => as(ADMIN, () => g.updateRecord(r12.ID, rec('2027-01-05', '15:00', '15:30'))), /例常活动/);
+  throws('例常：不能整批改到撞例常活动', () => as(ADMIN, () => g.updateBatch(r12.系统时间戳, [r12], rec('2027-01-05', '15:00', '15:30'))), /例常活动/);
+  throws('例常：不能移到撞例常活动', () => as(ADMIN, () => g.moveBatch(r12.系统时间戳, [r12], r12.ID, 'A101', '2027-01-05')), /例常活动[\s\S]*整批都没有移动/);
+  throws('例常：例常活动本身不能在这里修改', () => as(ADMIN, () => g.updateRecord('RV0001|2027-01-05', rec('2027-01-20', '08:00', '09:00'))), /找不到这笔记录/);
+
+  tabs.例常活动场地.push(['RV0007', '2027', 'Z01', '星期二', '大礼堂', '07:00', '08:00', '使用中', '', '']); state.cache.clear();
+  ok('例常：场地认编号也认名称', pub('monthRecords', '2027-01').some(r => r.场地 === '大礼堂'));
+  ok('例常：电视看板有，只限三个礼堂', pub('monthRecords', '2027-01').length === 5 && as('', () => g.getPublicData('tvWeek')).records.filter(r => r.例常).map(r => r.场地).join() === '大礼堂');
+  let rep = as(OWNER, () => g.authReport_());
+  ok('例常：检查授权写出对不上的场地', /・ 例常活动：2027 年 2 天、5 行场地.*X999/.test(rep), rep);
+
+  // 借用单位：学会从应用中心读，行政单位照用本系统的（维护者定 2027-01-01，R-CL-05）
+  const units = () => as('', () => g.getPublicData('units'));
+  ok('单位：行政单位 + 应用中心使用中的学会；停用的不列', ['01-测试单位甲', 'Z01-测试学会甲', 'Z02-测试学会乙'].every(u => units().includes(u)) && !units().some(u => /^Z03/.test(u)), units());
+  as(OWNER, () => g.saveCentralPermUrl('')); state.cache.clear(); // 旧名单：还没接应用中心时加的
+  const cfg = as(ADMIN, () => g.getSystemSettings()).sections.units;
+  as(ADMIN, () => g.saveSystemSettingsSection('units', cfg.rows.concat([{ name: 'z01-旧名称', color: '' }, { name: 'Z03-停用的旧写法', color: '' }, { name: 'Y09-只有本系统有', color: '' }]), cfg.stamp));
+  as(OWNER, () => g.saveCentralPermUrl(URL_)); state.cache.clear();
+  ok('单位：本系统的同一个学会让给应用中心（不会列两次），应用中心没有的照样列', units().filter(u => /^z0[13]/i.test(u)).join() === 'Z01-测试学会甲' && units().includes('Y09-只有本系统有'), units());
+  // 学会名单 5 分钟、其余 1 分钟（维护者定 2027-01-01，跟其它系统一样）
+  {
+    const c = as(ADMIN, () => g.getSystemSettings()).central;
+    ok('读法：设定页写的更新时间 = 程序用的', c.minutes === 1 && c.clubMinutes === 5 && c.extend === false, c);
+    ok('读法：没接学会申请时不给网址，只说有没有', c.url === undefined && c.extendUrl === undefined);
+    state.cache.clear(); state.ttl = {};
+    units(); pub('monthRecords', '2027-01');
+    const ttl = re => Object.keys(state.ttl).filter(k => re.test(k) && !/:last$/.test(k)).map(k => state.ttl[k]).join();
+    ok('读法：学会 300 秒、例常活动 60 秒', ttl(/clubs:/) === '300' && ttl(/routine:/) === '60', state.ttl);
+  }
+  ok('单位：检查授权列出本系统自己加的学会', /✔ 单位：应用中心的学会 2 个.*自己加的学会 2 个（应用中心没有）：B2-测试学会乙、Y09-只有本系统有$/m.test(as(OWNER, () => g.authReport_())), as(OWNER, () => g.authReport_()));
+  // 单位分页只管应用中心没有的（维护者定 2027-01-01，R-CL-06）；旧名单是「C05 某某」（空格）
+  {
+    const page = () => as(ADMIN, () => g.getSystemSettings()), sheetNames = () => g.readUnitsFromSheet_();
+    const save = (rows, stamp) => as(ADMIN, () => g.saveSystemSettingsSection('units', rows, stamp));
+    ok('单位：代码后面是空格或「-」都认得', ['Z01 某某', 'z01-某某', 'Z 01 某某', 'Z01'].every(u => g.unitCode_(u) === 'Z01') && g.unitCode_('01-甲') === '01' && g.unitCode_('A-某某') === 'A');
+    const url = g.centralUrl_();
+    as(OWNER, () => g.saveCentralPermUrl('')); state.cache.clear();
+    const all = page(); save(all.sections.units.rows.concat([{ name: 'Z02 测试学会乙', color: '#d9d9d9' }]), all.sections.units.stamp);
+    as(OWNER, () => g.saveCentralPermUrl(url)); state.cache.clear();
+    ok('单位：空格写法的旧学会不会在选单列两次', units().filter(u => /^Z02/.test(u)).join() === 'Z02-测试学会乙', units());
+    const s1 = page(), names = s1.sections.units.rows.map(r => r.name);
+    ok('单位：分页不列应用中心有的（停用的也不列），只列行政单位和自己加的', names.length && !names.some(n => /^z/i.test(n)) && names.includes('01-测试单位甲') && names.includes('Y09-只有本系统有'), names);
+    ok('单位：应用中心的学会另外给网页看，只有使用中的', s1.central.clubs.join() === 'Z01-测试学会甲,Z02-测试学会乙', s1.central.clubs);
+    throws('单位：应用中心已经有的不能在这里加', () => save(s1.sections.units.rows.concat([{ name: 'z01 随便', color: '' }]), s1.sections.units.stamp), /应用中心已经有了（Z01-测试学会甲）/);
+    const r = save(s1.sections.units.rows.concat([{ name: '09-新单位', color: '#00ff00' }]), s1.sections.units.stamp);
+    ok('单位：保存后没列出来的旧学会还在表里', r.rows.some(x => x.name === '09-新单位' && x.color === '#00ff00') && ['Z02 测试学会乙', 'z01-旧名称', 'Z03-停用的旧写法'].every(n => sheetNames().includes(n)) && !r.rows.some(x => /^z/i.test(x.name)), sheetNames());
+    ok('单位：保存后可以接着再保存', save(r.rows, r.stamp).success);
+    const s2 = page(), y09 = ['Y09', '新登记的学会', '', '使用中'];
+    tabs.学会.push(y09); state.cache.clear();
+    throws('单位：打开后应用中心的名单变了 → 拒绝，请重新载入', () => save(s2.sections.units.rows, s2.sections.units.stamp), /应用中心的学会名单改了.*重新载入/);
+    tabs.学会.splice(tabs.学会.indexOf(y09), 1); state.cache.clear();
+    const keep = state.central; state.central = null;
+    ok('单位：读不到应用中心 → 全部列出来，不会漏', as(OWNER, () => g.getSystemSettings()).sections.units.rows.some(x => x.name === 'Z02 测试学会乙'));
+    state.central = keep; state.cache.clear();
+  }
+
+  // 延长联课：学会申请「申请」分页，已批准的期间结束时间延后（维护者定 2027-01-01，R-RT-06）
+  {
+    const EXT = 'https://docs.google.com/spreadsheets/d/APPLYAPPLYAPPLYAPPLYAPPLY/edit', HEAD = ['申请编号', '申请类型', '学会编号', '项目', '开始日期', '结束日期', '状态', '延长到'];
+    const list = [HEAD], book = { 申请: list }, set = (...rows) => { list.splice(1); rows.forEach(r => list.push(r)); state.cache.clear(); };
+    const A = (id, club, from, to, until, st, type) => [id, type || '延长联课', club, '', from, to, st || '已批准', until];
+    const at = (d, c) => pub('monthRecords', d.slice(0, 7)).filter(r => r.使用日期 === d && r.单位.startsWith(c) && r.场地 === 'A101').map(r => r.时间 + r.活动).join();
+    tabs.例常活动.push(['ACT005', '第四次', '2027-02-02', '有效', '']); state.cache.clear();
+    throws('延长：读不到 → 不保存网址', () => as(OWNER, () => { const c = state.central; state.central = null; try { return g.saveExtendUrl(EXT); } finally { state.central = c; } }), /没有保存/);
+    state.books = { APPLYAPPLYAPPLYAPPLYAPPLY: { 申请: [HEAD.slice(0, 7)] } };
+    throws('延长：学会申请还没更新（没有「延长到」）→ 说明，不保存', () => as(OWNER, () => g.saveExtendUrl(EXT)), /学会申请的「申请」分页没有「延长到」/);
+    state.books = { APPLYAPPLYAPPLYAPPLYAPPLY: book };
+    throws('延长：一般管理员不能改网址', () => as(ADMIN, () => g.saveExtendUrl(EXT)), /系统账号/);
+    ok('延长：没填网址 = 照平时的时间', at('2027-02-02', 'Z02') === '16:00-17:00例常活动' && /・ 延长联课：还没填/.test(as(OWNER, () => g.authReport_())));
+    ok('延长：系统账号可以接上；网址只给拥有者', as(OWNER, () => g.saveExtendUrl(EXT)).connected && as(OWNER, () => g.getSystemSettings()).central.extendUrl === EXT && as(ADMIN, () => g.getSystemSettings()).central.extendUrl === undefined);
+    set(A('S1', 'z02', '2027-02-01', '2027-02-28', '18:00'));
+    ok('延长：期间里的例常活动延长，画面写明；期间外、别的学会照旧', at('2027-02-02', 'Z02') === '16:00-18:00例常活动（延长到 18:00）' && at('2027-01-05', 'Z02') === '16:00-17:00例常活动' && at('2027-02-02', 'Z01') === '14:00-15:55例常活动', at('2027-02-02', 'Z02'));
+    throws('延长：延长的时段别人不能借，写明是延长联课', () => add('2027-02-02', '17:00', '18:00'), /Z02-测试学会乙」例常活动的场地（16:00-18:00，已批准延长联课）.*学会申请/);
+    ok('延长：延长结束后可以借；学会自己借不挡', add('2027-02-02', '18:00', '19:00').success && add('2027-02-02', '17:00', '18:00', { unit: 'Z02-测试学会乙' }).success);
+    ok('延长：检查授权写几份', /✔ 延长联课：读得到，已批准、还没结束的 1 份/.test(as(OWNER, () => g.authReport_())));
+    set(A('S1', 'Z02', '2027-02-02', '2027-02-02', '17:30'), A('S2', 'Z02', '2027-02-01', '2027-02-28', '18:30'));
+    ok('延长：头尾两天都算；两份批准看比较晚的', at('2027-02-02', 'Z02').startsWith('16:00-18:30'));
+    set(A('S1', 'Z02', '2027-02-01', '2027-02-28', '18:00', '申请中'), A('S2', 'Z02', '2027-02-01', '2027-02-28', '18:00', '取消'), A('S3', 'Z02', '2027-02-01', '2027-02-28', '18:00', '', '例常'), A('S4', 'Z02', '2027-02-01', '2027-02-28', ''), A('S5', 'Z02', '2027-02-01', '2027-02-28', '16:30'));
+    ok('延长：没批准、取消、别的类型、没填延长到、比平时早 → 都照平时', at('2027-02-02', 'Z02') === '16:00-17:00例常活动', at('2027-02-02', 'Z02'));
+    set(A('S1', 'Z02', '2027-02-01', '2027-02-28', '18:00')); at('2027-02-02', 'Z02');
+    const ce = console.error; console.error = () => {};
+    Array.from(state.cache.keys()).forEach(k => { if (!/:last$/.test(k)) state.cache.delete(k); });
+    delete book.申请;
+    ok('延长：读不到 → 画面用最近一次的', at('2027-02-02', 'Z02').startsWith('16:00-18:00'));
+    throws('延长：读不到 → 先不能保存', () => add('2027-02-02', '08:00', '09:00'), /读不到联课处应用中心或学会申请.*先不能保存/);
+    book.申请 = [HEAD, A('S9', 'Z02', '2027-02-01', '', '18:00')]; state.cache.clear();
+    throws('延长：批准了但资料看不懂 → 不当成没有延长', () => add('2027-02-02', '08:00', '09:00'), /S9 日期或「延长到」看不懂/);
+    console.error = ce;
+    ok('延长：清空网址 → 照平时', as(OWNER, () => g.saveExtendUrl('')).connected === false && at('2027-02-02', 'Z02') === '16:00-17:00例常活动');
+  }
+
+  // 读不到：画面照用最近一次的，借用先不能保存
+  pub('monthRecords', '2027-01'); // 先读到一次
+  const ce = console.error; console.error = () => {};
+  const drop = last => Array.from(state.cache.keys()).forEach(k => { if (last || !/:last$/.test(k)) state.cache.delete(k); });
+  drop(false); state.central = null;
+  ok('例常：读不到 → 画面用最近一次的', pub('monthRecords', '2027-01').length === 5);
+  throws('例常：读不到 → 先不能保存', () => as(OWNER, () => g.createRecord(rec('2027-01-20', '08:00', '09:00'))), /先不能保存/);
+  drop(true);
+  ok('单位：读不到应用中心 → 照用本系统的名单', units().includes('01-测试单位甲') && units().includes('z01-旧名称'));
+  ok('例常：连最近一次的都没有 → 借用照常显示', as('', () => g.getPublicData('monthRecords', '2027-01')).length === 5);
+  console.error = ce; state.central = [['邮箱', '姓名', '状态', 'venue'], [ADMIN, '测试主任', '使用中', '管理员']];
+  delete tabs.例常活动场地; state.cache.clear();
+  ok('例常：应用中心还没有这两页 = 没有例常活动，照常借用', pub('monthRecords', '2027-01').length === 0 && add('2027-01-05', '17:00', '18:00').success);
 }
 
 /* ===== 7d. 每日场地安排电邮、写进日历（维护者定 2026-12-31，R-NT-01 ~ 05） ===== */
@@ -737,6 +902,29 @@ function freshEnv(opts) {
   bok('载入中遮罩：全部回来（含失败）才拿掉，原本的回调照常', !on() && got[1] === '错:x');
   bctx.Busy.quiet(() => bctx.google.script.run.apiC()); tick();
   bok('载入中遮罩：Busy.quiet（背景刷新）不挡', !on() && calls.length === 3);
+  // ===== 顶栏右边显示现在的账号（维护者定 2027-01-01）：共用文件 Account.html，和 claude-rules 范本一样 =====
+  {
+    const ACC_SKIP = ['TVBoard.html'];   // 公开页、对话框、电视看板不显示
+    const acc = bread('Account.html');
+    const apages = fs.readdirSync(BDIR).filter(f => f.endsWith('.html') && /<!DOCTYPE html>/i.test(bread(f)) && !ACC_SKIP.includes(f));
+    bok('显示账号：每个网页都 include_(\'Account\')', apages.length > 0 && apages.every(f => /include_\('Account'\)/.test(bread(f))), apages.filter(f => !/include_\('Account'\)/.test(bread(f))));
+    bok('显示账号：没有权限的说明页写明现在的账号和怎么办', /include_\("Account"\)[\s\S]*data-account-help/.test(bread('Code.js')));
+    const run = (bar, title) => {
+      const node = at => ({ getAttribute: k => at[k] || null, textContent: '' });
+      const actx = { document: { body: node({}), addEventListener() {}, querySelector: s => s === '.appbar' ? node(bar) : s === 'footer #who' ? node({ title }) : null }, addEventListener() {}, setTimeout() {}, encodeURIComponent };
+      actx.window = actx;
+      vm.createContext(actx);
+      vm.runInContext(/<script>([\s\S]*)<\/script>/.exec(acc)[1], actx);
+      return actx.Account;
+    };
+    const a1 = run({ 'data-me': '测试老师(t1@test.tjhs)', 'data-app-url': 'https://script.google.com/macros/s/ABC/exec?page=x' }, '角色：管理员'), i1 = a1.info();
+    bok('显示账号：分得出姓名、电邮、角色', i1.name === '测试老师' && i1.mail === 't1@test.tjhs' && i1.role === '管理员' && !i1.guest, i1);
+    const back = decodeURIComponent(decodeURIComponent(a1.switchUrl()));
+    bok('显示账号：换账号 = 先登出 → Google 登入 → 回到学校专用网址', back === 'https://accounts.google.com/Logout?continue=https://accounts.google.com/ServiceLogin?continue=https://script.google.com/a/macros/test.tjhs/s/ABC/exec?page=x', back);
+    bok('显示账号：不是 Apps Script 的网址不带过去', run({ 'data-me': 't1@test.tjhs', 'data-app-url': 'https://example.com/exec' }).switchUrl() === '');
+    const g = run({ 'data-guest': '只能查看' }).info();
+    bok('显示账号：没登入显示「没登入」，没写 data-guest 的公开页不显示', g.guest === '只能查看' && g.name === '' && !run({}).info().guest);
+  }
 }
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);
 if (fail) { console.log('\n失败：\n  ' + fails.join('\n  ')); process.exitCode = 1; }

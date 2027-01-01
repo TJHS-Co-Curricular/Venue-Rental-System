@@ -211,9 +211,10 @@ function getSystemSettings() {
   const sections = {};
   SETTINGS_SECTIONS.forEach((section) => {
     const rows = readSettingsSection_(sheet, cols, section);
-    sections[section] = { rows: withDirectoryNames_(section, rows), stamp: settingsStamp_(rows) };
+    sections[section] = sectionForPage_(section, rows);
   });
   const central = centralStatusForSettings_(sections);
+  if (central.on) central.clubs = sections.units.clubs;
   return {
     central: central,
     notify: notifyStateForSettings_(),
@@ -228,8 +229,11 @@ function getSystemSettings() {
 function centralStatusForSettings_(sections) {
   const url = centralUrl_();
   if (!url) return { on: false };
-  const out = { on: true, error: "" };
-  if (isOwner_()) out.url = url;
+  const out = { on: true, error: "", extend: !!extendUrl_(), minutes: CENTRAL_TTL / 60, clubMinutes: CLUBS_TTL / 60 };
+  if (isOwner_()) {
+    out.url = url;
+    out.extendUrl = extendUrl_();
+  }
   let rows = [];
   try {
     rows = Array.from(centralAdmins_().entries()).map(([email, name]) => ({ email: email, name: name }));
@@ -321,6 +325,32 @@ function settingsRowsToColumns_(section, rows) {
   return [rows.map((r) => r.month), rows.map((r) => r.start), rows.map((r) => r.end), rows.map((r) => r.year), rows.map((r) => r.name)];
 }
 
+/**
+ * 一个清单给网页看的样子 { rows, stamp }。「单位」不列应用中心已经有的学会；
+ * stamp 连「哪些没列出来」一起算：打开页面后应用中心的名单变了，保存会被拒绝，不会漏掉或重复
+ */
+function sectionForPage_(section, rows) {
+  if (section !== "units") return { rows: withDirectoryNames_(section, rows), stamp: settingsStamp_(rows) };
+  const split = splitUnitRows_(rows);
+  return {
+    rows: split.shown,
+    stamp: settingsStamp_([rows, split.hidden]),
+    clubs: split.clubs.filter((c) => c[2]).map((c) => c[0] + "-" + c[1]),
+  };
+}
+
+// 「单位」保存：应用中心已经有的学会不能在这里加；没列给网页看的接回后面，不会被删掉
+function unitRowsToSave_(rows, current) {
+  const split = splitUnitRows_(current);
+  const names = new Map(split.clubs.map((c) => [unitCode_(c[0]), c[0] + "-" + c[1]]));
+  rows.forEach((r) => {
+    if (isClubUnit_(r.name) && names.has(unitCode_(r.name))) {
+      throw new Error(`⛔ 「${r.name}」应用中心已经有了（${names.get(unitCode_(r.name))}），不用在这里加。要改名称或停用，请到「联课处应用中心 › 系统设定 › 学会」。`);
+    }
+  });
+  return rows.concat(split.hidden);
+}
+
 function settingsSummary_(section, rows) {
   if (section === "venues") return `场地 ${rows.length} 个`;
   if (section === "units") return `单位 ${rows.length} 个`;
@@ -344,7 +374,7 @@ function saveSystemSettingsSection(section, rows, stamp) {
   if (section === "admins" && centralUrl_()) {
     throw new Error("⛔ 本系统已接上统一权限，请到「联课处应用中心 › 系统设定 › 权限」改。");
   }
-  const clean = withDirectoryNames_(section, normalizeSettingsRows_(section, rows)); // 锁外面查通讯录
+  let clean = withDirectoryNames_(section, normalizeSettingsRows_(section, rows)); // 锁外面查通讯录
   if (section === "venues" && clean.length === 0) {
     throw new Error("⛔ 至少要留一个场地。");
   }
@@ -352,9 +382,12 @@ function saveSystemSettingsSection(section, rows, stamp) {
   return withScriptLock_(() => {
     const sheet = requireSettingsSheet_();
     let cols = settingsColumns_(sheet);
-    if (settingsStamp_(readSettingsSection_(sheet, cols, section)) !== stamp) {
-      throw new Error("⛔ 《系统设定》在你打开这页之后被改过了（可能有人直接改了表格，或另一位管理员刚保存）。请按「重新载入」再改一次。");
+    const before = readSettingsSection_(sheet, cols, section);
+    if (sectionForPage_(section, before).stamp !== stamp) {
+      throw new Error("⛔ 《系统设定》在你打开这页之后被改过了（可能有人直接改了表格，或另一位管理员刚保存" +
+        (section === "units" ? "，或应用中心的学会名单改了" : "") + "）。请按「重新载入」再改一次。");
     }
+    if (section === "units") clean = unitRowsToSave_(clean, before);
 
     // 缺的栏位加在最右边（例如表格还没有【特殊状态】栏）
     const def = SETTINGS_SECTION_COLUMNS[section];
@@ -390,7 +423,7 @@ function saveSystemSettingsSection(section, rows, stamp) {
     logSpecialStatusAudit_("修改系统设定", operatorEmail, `${SETTINGS_SECTION_LABELS[section]}：${settingsSummary_(section, clean)}`);
 
     const saved = readSettingsSection_(sheet, settingsColumns_(sheet), section);
-    return { success: true, rows: withDirectoryNames_(section, saved), stamp: settingsStamp_(saved) };
+    return Object.assign({ success: true }, sectionForPage_(section, saved));
   });
 }
 

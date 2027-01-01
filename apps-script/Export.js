@@ -53,7 +53,7 @@ function exportYearMatrix_(year) {
     months.push({ m: m, key: key, records: records });
   }
   if (total === 0 && statuses.length === 0) {
-    throw new Error(`⛔ ${y} 年没有任何借用记录或特殊状态（借用记录只保留今年和去年，可能已经被清理）。`);
+    throw new Error(`⛔ ${y} 年没有任何借用记录或特殊状态。`);
   }
 
   const exportedAt = Utilities.formatDate(new Date(), tz, "dd.MM.yyyy HH:mm");

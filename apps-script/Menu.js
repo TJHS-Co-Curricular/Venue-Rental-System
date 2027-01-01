@@ -42,7 +42,7 @@ function menuExportYearMatrix() {
     "📦 导出年度矩阵",
     `要导出哪一年？（直接按「确定」= ${defYear}）\n\n` +
       "会产生一个新的 Google 试算表：每月一张矩阵分页（格子 = 单位编号 + 时间）。\n" +
-      "借用记录只保留今年和去年，更早的已经清理掉了。",
+      "完成后会写出那一年有几笔借用（一个场地一天 = 一笔）。",
     ui.ButtonSet.OK_CANCEL,
   );
   if (resp.getSelectedButton() !== ui.Button.OK) return;
@@ -133,6 +133,9 @@ function authReport_() {
     centralFetch_(centralUrl_());
     return "✔ 统一权限试算表：读得到，有 " + APP_PERM_CODE + " 那一栏，共用格式版本对";
   });
+  check("例常活动", () => (centralUrl_() ? routineReport_() : "・ 例常活动：没有接上应用中心，不显示"));
+  check("延长联课", () => (centralUrl_() ? extendReport_() : "・ 延长联课：没有接上应用中心，不显示"));
+  check("单位", () => (centralUrl_() ? unitReport_() : "・ 单位：没有接上应用中心，用《系统设定》的名单"));
   check("假期订阅", () => {
     const bad = loadHolidayFeeds_(true).feeds.filter((f) => f.error);
     return bad.length ? "・ 假期订阅：" + bad.map((f) => f.name + "（" + f.error + "）").join("、") : "✔ 假期订阅：连得到";

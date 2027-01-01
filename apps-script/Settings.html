@@ -7,19 +7,28 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <?!= include_('Theme'); ?>
   <?!= include_('Busy'); ?>
+  <?!= include_('Account'); ?>
   <style>
     body {
-      padding: 20px 0 60px;
-      background-color: var(--surface-2);
+      background-color: var(--bg);
     }
 
     .page-wrap {
-      max-width: 1100px;
+      max-width: 1180px;
+      padding-top: 12px;
+    }
+
+    .st-sources td {
+      font-size: 14px;
+    }
+
+    .st-sources th {
+      background: var(--accent-soft);
+      font-size: 13px;
     }
 
     .st-tabs .nav-link {
       cursor: pointer;
-      font-weight: 600;
     }
 
     .st-tabs .dirty-dot {
@@ -37,7 +46,7 @@
     }
 
     .st-table th {
-      background: var(--surface-2);
+      background: var(--accent-soft);
       font-size: 13px;
       white-space: nowrap;
     }
@@ -105,7 +114,8 @@
       position: sticky;
       bottom: 0;
       background: var(--surface);
-      border-top: 1px solid var(--surface-3);
+      border-top: 1px solid var(--line);
+      border-radius: 0 0 11px 11px;
       padding: 10px 16px;
       display: flex;
       flex-wrap: wrap;
@@ -180,16 +190,8 @@
 </head>
 
 <body>
+  <?!= bar ?>
   <div class="container page-wrap">
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-      <h2 class="mb-0">⚙️ 系统设定</h2>
-      <div class="d-flex gap-2 align-items-center">
-        <span class="text-muted small" id="sheetNameText"></span>
-        <a class="btn btn-outline-secondary btn-sm d-none" id="backLink">← 回到管理端</a>
-        <button type="button" class="theme-btn noprint" id="themeBtn">🌓 自动</button>
-      </div>
-    </div>
-
     <div class="alert alert-warning d-none d-flex justify-content-between align-items-center gap-3 flex-wrap"
       id="legacyBanner">
       <span>工作表现在还叫《场地编号》。系统两个名字都认得，可以按右边的按钮改名为《系统设定》，或自己在试算表下方的分页双击改名。</span>
@@ -201,18 +203,48 @@
       <button type="button" class="btn btn-sm btn-light fw-bold" id="pageErrorRetryBtn">🔄 重试</button>
     </div>
 
-    <ul class="nav nav-tabs st-tabs" id="tabs"></ul>
-    <div class="card border-top-0 rounded-0 rounded-bottom shadow-sm">
+    <ul class="nav nav-tabs st-tabs mb-2" id="tabs"></ul>
+    <!-- 选项与设定：资料从哪里读（维护者定 2027-01-01，跟其它系统放同一个地方） -->
+    <div class="d-none" id="optionsBox">
+      <div class="card shadow-sm mb-3">
+        <div class="card-header fw-bold">从哪里读</div>
+        <div class="card-body">
+          <div id="centralBox">
+            <label class="form-label small fw-bold mb-1" for="centralUrl">统一权限试算表（「联课处应用中心」那份试算表的网址）</label>
+            <div class="d-flex gap-2">
+              <input type="url" class="form-control form-control-sm" id="centralUrl" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
+              <button type="button" class="btn btn-sm btn-primary fw-bold text-nowrap" id="centralSaveBtn">保存网址</button>
+            </div>
+            <div class="st-note mt-1">填了 = 管理员、学会、年份锁、例常活动都从那边读；清空 = 退回本系统自己的名单。只有系统账号可以改。</div>
+            <div id="extendBox" class="mt-3">
+              <label class="form-label small fw-bold mb-1" for="extendUrl">学会申请试算表（「学会申请」那份试算表的网址）</label>
+              <div class="d-flex gap-2">
+                <input type="url" class="form-control form-control-sm" id="extendUrl" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
+                <button type="button" class="btn btn-sm btn-primary fw-bold text-nowrap" id="extendSaveBtn">保存网址</button>
+              </div>
+              <div class="st-note mt-1">填了 = 批准了的「延长联课」，那段期间例常活动的课室会跟着延长；清空 = 只看平时的时间。只有系统账号可以改。</div>
+            </div>
+          </div>
+          <div class="st-note" id="centralLocked">🔒 网址只有系统账号看得到、可以改。</div>
+        </div>
+      </div>
+      <div class="card shadow-sm">
+        <div class="card-header fw-bold">各样资料怎么读</div>
+        <div class="card-body">
+          <div class="text-danger fw-bold small mb-2 d-none" id="sourceError"></div>
+          <div class="table-responsive">
+            <table class="table table-sm st-sources mb-1">
+              <thead><tr><th>资料</th><th>来自</th><th>多久更新</th><th>读不到时</th></tr></thead>
+              <tbody id="sourceBody"></tbody>
+            </table>
+          </div>
+          <div class="st-note" id="sourceNote">只读，不会写回去。要检查读不读得到：试算表选单「检查 / 更新授权」。</div>
+        </div>
+      </div>
+    </div>
+    <div class="card shadow-sm" id="listCard">
       <div class="card-body pb-0">
         <div class="st-note mb-2" id="sectionNote"></div>
-        <div class="mb-3 d-none" id="centralBox">
-          <label class="form-label small fw-bold mb-1" for="centralUrl">统一权限试算表（「联课处应用中心」那份试算表的网址）</label>
-          <div class="d-flex gap-2">
-            <input type="url" class="form-control form-control-sm" id="centralUrl" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
-            <button type="button" class="btn btn-sm btn-primary fw-bold text-nowrap" id="centralSaveBtn">保存网址</button>
-          </div>
-          <div class="st-note mt-1">填了 = 管理员从那边读；清空 = 退回本页自己的名单。只有系统账号可以改。</div>
-        </div>
         <div class="mb-2 d-none" id="searchBox">
           <input type="search" class="form-control form-control-sm st-search" id="searchInput" placeholder="🔍 搜寻（只是筛选显示，不影响保存）">
         </div>
@@ -222,6 +254,12 @@
             <tbody id="tableBody"></tbody>
           </table>
         </div>
+      </div>
+      <div class="card-body pt-2 d-none" id="clubBox">
+        <details class="border rounded p-2">
+          <summary class="small fw-bold">应用中心的学会 <span id="clubCount"></span> 个（只能看；借用时的单位选单也会列出来）</summary>
+          <div class="ph-list small mt-2" id="clubList"></div>
+        </details>
       </div>
       <div class="card-body pt-2 d-none" id="feedBox">
         <div class="border rounded p-2">
@@ -316,6 +354,10 @@
         blank: () => ({ email: '', name: '' }),
       },
     ];
+    // 接上应用中心后的「单位」说明：学会在那边管，这里只放那边没有的
+    const UNITS_CENTRAL_NOTE = '这里只放<b>应用中心没有的单位</b>：行政单位（写法「编号-名称」，例如 <code>01-校长室</code>）、临时的单位。' +
+      '学会从「联课处应用中心 › 系统设定 › 学会」读，不用在这里加。颜色 = 矩阵总表上这个单位的格子颜色（字母开头的不上色）。';
+    const OPTIONS_KEY = 'options';   // 不是清单的分页（没有「保存」，两个网址各自保存）
     const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
     const DEFAULT_PICK_COLOR = VR_COLORS.pickDefault;
 
@@ -385,6 +427,7 @@
           isOwner = !!res.isOwner;
           central = res.central || { on: false };
           document.getElementById('centralUrl').value = central.url || '';
+          document.getElementById('extendUrl').value = central.extendUrl || '';
           notify = res.notify || {};
           document.getElementById('calendarInput').value = notify.calendarId || '';
           state = {};
@@ -392,7 +435,6 @@
             const sec = res.sections[s.key] || { rows: [], stamp: '' };
             state[s.key] = { rows: sec.rows.map((r) => Object.assign({}, r)), stamp: sec.stamp, savedJson: JSON.stringify(sec.rows) };
           });
-          document.getElementById('sheetNameText').textContent = '工作表：《' + res.sheetName + '》';
           document.getElementById('legacyBanner').classList.toggle('d-none', !res.legacyName);
           document.getElementById('renameBtn').classList.toggle('d-none', !(res.legacyName && isOwner));
           renderTabs();
@@ -419,21 +461,68 @@
         li.appendChild(a);
         ul.appendChild(li);
       });
+      const li = document.createElement('li');
+      li.className = 'nav-item';
+      li.innerHTML = '<a class="nav-link' + (current === OPTIONS_KEY ? ' active' : '') + '" data-key="' + OPTIONS_KEY + '">⚙️ 选项与设定</a>';
+      ul.appendChild(li);
+    }
+
+    // 「选项与设定」分页：两个网址 + 各样资料怎么读
+    function renderOptions() {
+      document.getElementById('centralBox').classList.toggle('d-none', !isOwner);
+      document.getElementById('centralLocked').classList.toggle('d-none', isOwner);
+      document.getElementById('extendBox').classList.toggle('d-none', !central.on);   // 没接应用中心就没有例常活动，也没得延长
+      const err = document.getElementById('sourceError');
+      err.textContent = central.error || '';
+      err.classList.toggle('d-none', !central.error);
+      const perm = central.minutes + ' 分钟', club = central.clubMinutes + ' 分钟';
+      const rows = central.on ? [
+        ['管理员', '应用中心「权限」', perm, '不放行，只有系统账号能进'],
+        ['年份锁', '应用中心「年份」', perm, '先不能保存，写明原因'],
+        ['借用单位里的学会', '应用中心「学会」', club, '用最近一次读到的'],
+        ['例常活动和场地', '应用中心「例常活动」「例常活动场地」', perm, '画面用最近一次读到的；新的借用先挡下'],
+        central.extend ? ['延长联课', '学会申请「申请」', perm, '画面用最近一次读到的；新的借用先挡下'] : ['延长联课', '还没填学会申请的网址', '—', '只看平时的时间'],
+      ] : [
+        ['管理员、借用单位', '本系统的「管理员」「单位」分页', '保存后', '—'],
+        ['年份锁、例常活动、延长联课', '还没接上应用中心', '—', '没有'],
+      ];
+      document.getElementById('sourceBody').innerHTML = rows.map((r) => '<tr>' + r.map((x) => '<td>' + escapeHtml(x) + '</td>').join('') + '</tr>').join('');
+    }
+
+    function hasClubs() {
+      return !!(central.on && central.clubs && central.clubs.length);
+    }
+
+    // 「单位」分页下面：应用中心的学会，只能看
+    function renderClubs() {
+      const show = current === 'units' && hasClubs();
+      document.getElementById('clubBox').classList.toggle('d-none', !show);
+      if (!show) return;
+      document.getElementById('clubCount').textContent = central.clubs.length;
+      document.getElementById('clubList').innerHTML = central.clubs.map((c) => '<div>' + escapeHtml(c) + '</div>').join('');
     }
 
     function renderSection() {
+      const options = current === OPTIONS_KEY;
+      document.getElementById('optionsBox').classList.toggle('d-none', !options);
+      document.getElementById('listCard').classList.toggle('d-none', options);
+      if (options) {
+        renderOptions();
+        renderTabs();
+        return;
+      }
       const def = sectionDef(current);
       const editable = canEdit(current);
       const byCentral = current === 'admins' && central.on;
-      document.getElementById('centralBox').classList.toggle('d-none', !(current === 'admins' && isOwner));
       document.getElementById('sectionNote').innerHTML = (byCentral
         ? '已接上<b>统一权限</b>：要加人、减人，请到「联课处应用中心 › 系统设定 › 权限」的「场地借用」那一栏，最多 1 分钟后生效。这里只能看。系统拥有者本人永远可以进入，不会列在这里。' +
           (central.error ? '<div class="text-danger fw-bold mt-1">' + escapeHtml(central.error) + '</div>' : '')
-        : def.note) +
+        : current === 'units' && hasClubs() ? UNITS_CENTRAL_NOTE : def.note) +
         (editable || byCentral ? '' : '<div class="text-danger fw-bold mt-1">🔒 你不是系统拥有者，这个清单只能看，不能改。</div>');
       document.getElementById('searchBox').classList.toggle('d-none', !def.search);
       document.getElementById('feedBox').classList.toggle('d-none', current !== 'holidayFeeds');
       document.getElementById('notifyBox').classList.toggle('d-none', current !== 'notifyEmails');
+      renderClubs();
       if (current === 'notifyEmails') renderNotify();
       if (current === 'holidayFeeds') {
         renderFeeds();
@@ -857,6 +946,34 @@
         .saveCentralPermUrl(url);
     });
 
+    document.getElementById('extendSaveBtn').addEventListener('click', function () {
+      if (busy) return;
+      const url = document.getElementById('extendUrl').value.trim();
+      if (url === (central.extendUrl || '')) {
+        showToast('没有修改，不用保存。');
+        return;
+      }
+      if (SECTIONS.some((s) => isDirty(s.key))) {
+        alert('⚠️ 还有没保存的修改，请先保存或放弃，再改学会申请的网址。');
+        return;
+      }
+      if (!url && !confirm('清空网址？\n\n批准了的延长联课就不会算进来，延长的时段别人可以借。')) return;
+      busy = true;
+      showLoading(true, '检查并保存中…');
+      google.script.run
+        .withSuccessHandler(function (res) {
+          busy = false;
+          showToast(res.connected ? '✅ 已接上学会申请' : '✅ 已清空，只看平时的时间');
+          loadAll();
+        })
+        .withFailureHandler(function (err) {
+          busy = false;
+          showLoading(false);
+          showToast(formatOpError(err), 'error');
+        })
+        .saveExtendUrl(url);
+    });
+
     document.getElementById('renameBtn').addEventListener('click', function () {
       if (!confirm('把试算表里的《场地编号》分页改名为《系统设定》？\n\n请先确认网页已经部署成新版本（新版两个名字都认得）。')) return;
       showLoading(true, '处理中…');
@@ -880,20 +997,10 @@
     });
 
     document.addEventListener('DOMContentLoaded', function () {
-      google.script.run
-        .withSuccessHandler(function (url) {
-          if (url && url.indexOf('http') === 0) {
-            const back = document.getElementById('backLink');
-            back.href = url;
-            back.classList.remove('d-none');
-          }
-        })
-        .withFailureHandler(function () { })
-        .getWebAppUrl();
       loadAll();
     });
   </script>
-<footer class="sitefoot noprint">© <?= year ?> 循人中学 · <?= name ?> · v<?= ver ?></footer>
+<footer class="sitefoot noprint">所有修改都从这个网页做，请不要直接改试算表（分页都锁住了）。出问题时把画面截图发给维护的人。<br>© <?= year ?> 循人中学 · <?= name ?> · v<?= ver ?></footer>
 </body>
 
 </html>

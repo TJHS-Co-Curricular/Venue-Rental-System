@@ -23,8 +23,8 @@ const sh = env.ss.insertSheet('系统设定');
   ['A102', '测试课室二', '02-测试单位乙', 't1@test.tjhs', '测试老师', '', '', '', '不外借'],
   ['A103', '测试课室三', 'B2-测试学会丙', '', '', '', '', '', ''],
   ['大礼堂', '大礼堂', '03-测试单位丁', '', '', '', '', '', ''],
-  ['大讲堂', '大讲堂', '', '', '', '', '', '', ''],
-  ['伯才堂', '伯才堂', '', '', '', '', '', '', ''],
+  ['大讲堂', '大讲堂', 'C1 测试学会丁', '', '', '', '', '', ''],
+  ['伯才堂', '伯才堂', 'PTA-测试家协', '', '', '', '', '', ''],
 ].forEach((r, i) => r.forEach((v, j) => sh.put(i + 1, j + 1, v, true)));
 Object.assign(sh.bg, { '2,3': '#f87171', '3,3': '#60a5fa', '5,3': '#fde68a', '2,9': '#9ca3af', '3,9': '#a78bfa' });
 
@@ -41,6 +41,23 @@ add(['伯才堂'], day(2), '', '测试比赛', '02-测试单位乙', '09:00', '1
 add(['A101'], day(5), '', '测试补课', '02-测试单位乙', '07:30', '09:00');
 as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['A103'], statusNames: ['维修'], useDate: day(-1), endDate: day(1) }));
 as(ADMIN, () => g.createSpecialStatusEntries({ venues: ['伯才堂'], statusNames: ['不外借'], useDate: day(3), endDate: day(3) }));
+
+// 学会的例常活动（假的应用中心）：今天、明天、上星期、下星期；对不上的场地也放一行
+const WD = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+const rtDays = [-7, 0, 1, 7, 8].map(day), rtYears = Array.from(new Set(rtDays.map(d => d.slice(0, 4))));
+env.state.central = [['邮箱', '姓名', '状态', 'venue'], [ADMIN, '测试主任', '使用中', '管理员']];
+const rv = [];
+rtYears.forEach(y => [0, 1].forEach(n => [['B2', 'A103', '14:00', '15:55', ''], ['C1', 'A103', '16:00', '17:30', ''], ['C1', 'A102', '16:30', '17:30', '测试备注'], ['B2', '大礼堂', '16:00', '18:00', ''], ['C1', 'X999', '14:00', '15:00', '']]
+  .forEach(([c, v, s, e, m]) => rv.push(['RV' + String(rv.length + 1).padStart(4, '0'), y, c, WD[new Date(day(n) + 'T00:00:00Z').getUTCDay()], v, s, e, '使用中', m, '']))));
+env.state.centralTabs = {
+  学会: [['代码', '学会名称', '组别', '状态'], ['B2', '测试学会丙', '', '使用中'], ['C1', '测试学会丁', '', '使用中']],
+  例常活动: [['编号', '名称', '日期', '状态', '更新时间']].concat(rtDays.map((d, i) => ['ACT00' + (i + 1), '测试例常', d, '有效', ''])),
+  例常活动场地: [['编号', '年份', '学会代码', '星期', '场地', '开始', '结束', '状态', '备注', '更新时间']].concat(rv),
+};
+as(OWNER, () => g.saveCentralPermUrl('https://docs.google.com/spreadsheets/d/TESTTESTTESTTESTTESTTEST/edit'));
+// 批准了的延长联课：今天到下星期，C1 延长到 18:30
+env.state.books = { APPLYAPPLYAPPLYAPPLYAPPLY: { 申请: [['申请编号', '申请类型', '学会编号', '开始日期', '结束日期', '状态', '延长到'], ['S001', '延长联课', 'C1', day(0), day(7), '已批准', '18:30']] } };
+as(OWNER, () => g.saveExtendUrl('https://docs.google.com/spreadsheets/d/APPLYAPPLYAPPLYAPPLYAPPLY/edit'));
 
 const month = iso(today).slice(0, 7);
 const from = day(-70), to = day(70);
@@ -108,8 +125,10 @@ const render = (file, vars) => {
 
 fs.mkdirSync(OUT, { recursive: true });
 const V = { ver: g.APP_VERSION, year: String(today.getFullYear()), name: g.APP_NAME };
+const PAGE = { Admin: 'admin', Settings: 'settings', Table: 'table', Viewver: 'view' };
 for (const p of ['Admin', 'Settings', 'Table', 'Viewver', 'TVBoard']) {
-  const html = render(p + '.html', V).replace(/<head>/i, '<head>\n' + MOCK);
+  const bar = PAGE[p] ? as(ADMIN, () => g.appBar_(PAGE[p])) : '';
+  const html = render(p + '.html', Object.assign({ bar }, V)).replace(/<head>/i, '<head>\n' + MOCK);
   fs.writeFileSync(path.join(OUT, p + '.html'), html, 'utf8');
 }
 console.log('预览已产生：' + OUT);

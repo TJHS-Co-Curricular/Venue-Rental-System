@@ -7,10 +7,19 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <?!= include_('Theme'); ?>
   <?!= include_('Busy'); ?>
+  <?!= include_('Account'); ?>
   <style>
     body {
-      padding-top: 20px;
-      background-color: var(--surface-2);
+      background-color: var(--bg);
+    }
+
+    .page-body {
+      padding: 12px 24px 0;
+    }
+
+    #formTitle.is-status {
+      background: var(--warn-soft);
+      color: var(--warn-ink);
     }
 
     .loading-overlay {
@@ -426,7 +435,7 @@
     }
 
     .am-selected::after {
-      background: rgba(13, 110, 253, 0.2);
+      background: var(--select-tint);
       border: 2px solid var(--select);
     }
 
@@ -447,7 +456,7 @@
       vertical-align: -1px;
       margin: 0 2px 0 6px;
       border: 2px solid var(--select);
-      background: rgba(13, 110, 253, 0.2);
+      background: var(--select-tint);
     }
 
     .am-legend-warn {
@@ -463,25 +472,6 @@
 
     /* 矮屏幕（例如 1366×768 笔电）：标题列和左边表单排紧一点，少卷动 */
     @media (min-width: 1200px) and (max-height: 820px) {
-      body {
-        padding-top: 8px;
-      }
-
-      #pageHeader {
-        margin-bottom: 8px !important;
-      }
-
-      #pageHeader h2 {
-        font-size: 1.35rem;
-        margin: 0;
-      }
-
-      #pageHeader .input-group > * {
-        padding-top: 2px;
-        padding-bottom: 2px;
-        font-size: 13px;
-      }
-
       #formCard .card-header {
         padding-top: 6px;
         padding-bottom: 6px;
@@ -532,6 +522,10 @@
       }
     }
 
+    #specialStatusDetails {
+      overflow: hidden; /* 收起来时标题就是整张卡片，圆角才完整 */
+    }
+
     #specialStatusDetails > .card-body {
       max-height: 35vh;
       overflow-y: auto;
@@ -575,30 +569,8 @@
 </head>
 
 <body>
-  <div class="container-fluid px-4">
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3" id="pageHeader">
-      <h2>🏛️ 场地借用表 · 管理员</h2>
-      <div class="d-flex gap-3 flex-wrap">
-        <div class="input-group" style="width: 380px;">
-          <button type="button" class="input-group-text bg-info text-dark fw-bold border-0" style="cursor:pointer;"
-            onclick="openLinkInNewTab('viewerLinkUrl')" title="点击在新窗口打开">📅 日历视图</button>
-          <input type="text" id="viewerLinkUrl" class="form-control" readonly>
-          <button class="btn btn-outline-secondary" onclick="openLinkInNewTab('viewerLinkUrl')"
-            title="点击在新窗口打开">点击</button>
-        </div>
-        <div class="input-group" style="width: 380px;">
-          <button type="button" class="input-group-text bg-success text-white fw-bold border-0" style="cursor:pointer;"
-            onclick="openLinkInNewTab('tableLinkUrl')" title="点击在新窗口打开">📊 总表视图</button>
-          <input type="text" id="tableLinkUrl" class="form-control" readonly>
-          <button class="btn btn-outline-secondary" onclick="openLinkInNewTab('tableLinkUrl')"
-            title="点击在新窗口打开">点击</button>
-        </div>
-        <a class="btn btn-outline-secondary fw-bold d-none" id="settingsLink" target="_blank" rel="noopener"
-          title="场地、单位、管理员、假期、特殊状态种类">⚙️ 系统设定</a>
-        <button type="button" class="theme-btn noprint" id="themeBtn">🌓 自动</button>
-      </div>
-    </div>
-
+  <?!= bar ?>
+  <div class="page-body">
     <!-- ⚠️ 载入失败时显示在这里（附"重试"按钮），不会让画面卡在"载入中"的遮罩 -->
     <div class="alert alert-danger d-none d-flex justify-content-between align-items-center gap-3" id="pageErrorBanner"
       role="alert">
@@ -611,12 +583,12 @@
       <div class="col-xl-3 col-lg-4 mb-4" id="leftCol">
         <div id="leftSticky">
         <div class="card shadow-sm" id="formCard">
-          <div class="card-header bg-primary text-white fw-bold" id="formTitle">新建借用申请</div>
-          <div class="px-3 pt-2 bg-body">
+          <div class="card-header fw-bold" id="formTitle">新建借用申请</div>
+          <div class="px-3 pt-2">
             <div class="btn-group btn-group-sm w-100" role="group" aria-label="登记类型">
               <button type="button" class="btn btn-outline-primary fw-bold active" id="modeBookingBtn"
                 onclick="setFormMode('booking')">📝 借用</button>
-              <button type="button" class="btn btn-outline-warning fw-bold" id="modeStatusBtn"
+              <button type="button" class="btn btn-outline-primary fw-bold" id="modeStatusBtn"
                 onclick="setFormMode('status')">🚧 特殊状态</button>
             </div>
           </div>
@@ -739,7 +711,7 @@
           </div>
           <!-- 按钮放在卡片底部（form="bookingForm" 仍属于表单，按 Enter 一样会提交） -->
           <div class="card-footer d-grid gap-2">
-            <button type="submit" form="bookingForm" class="btn btn-success" id="submitBtn">提交记录</button>
+            <button type="submit" form="bookingForm" class="btn btn-primary" id="submitBtn">提交记录</button>
             <button type="button" class="btn btn-warning fw-bold d-none" id="submitSpecialStatusBtn"
               onclick="submitSpecialStatus()">🚧 提交特殊状态</button>
             <button type="button" class="btn btn-secondary" id="cancelBtn" style="display:none;"
@@ -750,7 +722,7 @@
 
         <!-- 🚧 特殊状态记录：放在提交按钮下面，平常收起来（单笔也可以在矩阵格子里取消） -->
         <details class="card shadow-sm mt-2" id="specialStatusDetails">
-          <summary class="card-header bg-warning bg-opacity-25 py-2 fw-bold small">
+          <summary class="card-header py-2 fw-bold small">
             🚧 特殊状态记录 <span class="badge bg-secondary ms-1" id="specialStatusCountNotice"
               style="font-size: 11px;"></span>
             <span class="fw-normal text-muted ms-1">（展开 / 收起）</span>
@@ -776,20 +748,20 @@
       <div class="col-xl-9 col-lg-8" id="rightCol">
         <div class="card shadow-sm" id="matrixCard">
           <div
-            class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
+            class="card-header d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
               <span class="fw-bold">借用矩阵</span>
               <div class="btn-group" role="group" aria-label="矩阵模式">
-                <button type="button" class="btn btn-outline-light btn-xs active" id="modeEditBtn"
+                <button type="button" class="btn btn-outline-secondary btn-xs active" id="modeEditBtn"
                   onclick="setMoveMode(false)">✏️ 新增 / 编辑</button>
-                <button type="button" class="btn btn-outline-light btn-xs" id="modeMoveBtn"
+                <button type="button" class="btn btn-outline-secondary btn-xs" id="modeMoveBtn"
                   onclick="setMoveMode(true)">📦 移动</button>
               </div>
-              <button type="button" class="btn btn-outline-light btn-xs" onclick="shiftMatrixMonth(-1)">‹ 上个月</button>
+              <button type="button" class="btn btn-outline-secondary btn-xs" onclick="shiftMatrixMonth(-1)">‹ 上个月</button>
               <span class="fw-bold" id="matrixMonthLabel"></span>
-              <button type="button" class="btn btn-outline-light btn-xs" onclick="shiftMatrixMonth(1)">下个月 ›</button>
-              <button type="button" class="btn btn-outline-light btn-xs" onclick="goMatrixThisMonth()">本月</button>
-              <span class="badge bg-secondary" id="matrixStatusNote" style="font-size: 11px;"></span>
+              <button type="button" class="btn btn-outline-secondary btn-xs" onclick="shiftMatrixMonth(1)">下个月 ›</button>
+              <button type="button" class="btn btn-outline-secondary btn-xs" onclick="goMatrixThisMonth()">本月</button>
+              <span class="badge bg-secondary text-wrap text-start" id="matrixStatusNote" style="font-size: 11px;"></span>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
               <!-- 搜借用：只搜这个月，符合的格子保留、其他有借用的格子变淡 -->
@@ -801,7 +773,7 @@
               </select>
               <input type="search" id="matrixSearchInput" class="form-control form-control-sm" style="width:120px;"
                 placeholder="场地关键字" oninput="renderAdminMatrix()">
-              <button type="button" class="btn btn-outline-light btn-sm" title="重新读取这个月"
+              <button type="button" class="btn btn-outline-secondary btn-sm" title="重新读取这个月"
                 onclick="reloadMatrixMonth()">🔄</button>
             </div>
           </div>
@@ -853,7 +825,7 @@
         </div>
         <div class="modal-body" id="matrixCellModalBody"></div>
         <div class="modal-footer py-2">
-          <button type="button" class="btn btn-success btn-sm fw-bold" id="matrixCellAddBtn">➕ 在这一格新增借用</button>
+          <button type="button" class="btn btn-primary btn-sm fw-bold" id="matrixCellAddBtn">➕ 在这一格新增借用</button>
           <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">关闭</button>
         </div>
       </div>
@@ -1079,22 +1051,6 @@
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-      google.script.run
-        .withSuccessHandler(function (url) {
-          if (url && url.indexOf('http') === 0) {
-            document.getElementById('viewerLinkUrl').value = url + "?page=view";
-            document.getElementById('tableLinkUrl').value = url + "?page=table";
-            const settingsLink = document.getElementById('settingsLink');
-            settingsLink.href = url + "?page=settings";
-            settingsLink.classList.remove('d-none');
-          }
-        })
-        .withFailureHandler(function () {
-          document.getElementById('viewerLinkUrl').value = '（无法取得网址，请重新整理）';
-          document.getElementById('tableLinkUrl').value = '（无法取得网址，请重新整理）';
-        })
-        .getWebAppUrl();
-
       document.getElementById('fillDate').value = localTodayIso();
       document.getElementById('fillDateText').textContent = vrDate(localTodayIso());
       loadVenueDropdown();
@@ -1364,6 +1320,15 @@
           alert(formatOpError(err));
         })
         .deleteSpecialStatusEntries(selectedIds);
+    }
+
+    // 旧记录的单位可能已经不在名单里（学会改名、停用）：加进选项，照原本的写法保留
+    function setUnitValue(unit) {
+      const sel = document.getElementById('unit');
+      sel.value = unit;
+      if (!unit || sel.value === unit) return;
+      sel.add(new Option(unit, unit));
+      sel.value = unit;
     }
 
     function loadUnitDropdown() {
@@ -1798,7 +1763,7 @@
       }
       renderVenueGridTiles();
       document.getElementById('event').value = item.活动;
-      document.getElementById('unit').value = item.单位 || '';
+      setUnitValue(item.单位 || '');
       // 🆕 存储结构升级：优先直接用后端已经拆好的「时间(开始)」/「时间(结束)」栏位；
       // 旧月份工作表如果还没跑过迁移、没有这两个栏位，就退回用组合字符串正则解析
       const hasSplitTimeFields = (item['时间(开始)'] !== undefined && item['时间(开始)'] !== '') ||
@@ -1895,7 +1860,7 @@
       renderVenueGridTiles();
 
       document.getElementById('event').value = first.活动 || '';
-      document.getElementById('unit').value = first.单位 || '';
+      setUnitValue(first.单位 || '');
       const t = (first['时间(开始)'] || first['时间(结束)']) ? {
         start: first['时间(开始)'] || '',
         end: first['时间(结束)'] || ''
@@ -1977,7 +1942,7 @@
       document.getElementById('venueSearchInput').value = '';
       handleBlockFilterChange('ALL'); // 连按钮高亮一起重置（以前只改变量，按钮还亮在原本的楼栋）
       document.getElementById('formTitle').innerText = "新建借用申请";
-      document.getElementById('submitBtn').className = "btn btn-success";
+      document.getElementById('submitBtn').className = "btn btn-primary";
       document.getElementById('submitBtn').innerText = "提交记录";
       document.getElementById('cancelBtn').style.display = "none";
       document.getElementById('endDateGroup').style.display = "";
@@ -1992,15 +1957,6 @@
     }
 
     // 🆕 点击"📅 日历视图"/"📊 总表视图"标签直接在新窗口打开对应链接，不用先复制再手动贴到新分页
-    function openLinkInNewTab(inputId) {
-      const url = document.getElementById(inputId).value;
-      if (!url) {
-        alert("链接尚未加载完成，请稍候再试。");
-        return;
-      }
-      window.open(url, '_blank');
-    }
-
     function showLoading(status, msg) {
       document.getElementById('loadingOverlay').style.display = status ? 'block' : 'none';
       if (status && msg) {
@@ -2073,7 +2029,7 @@
         document.getElementById('formTitle').innerText = isStatus ? '🚧 标记特殊状态' : '新建借用申请';
       }
       document.getElementById('formTitle').className =
-        'card-header fw-bold ' + (isStatus ? 'bg-warning text-dark' : 'bg-primary text-white');
+        'card-header fw-bold' + (isStatus ? ' is-status' : '');
       updateRangeDeleteButton(); // 借用 / 特殊状态分页的删除按钮内容不同
     }
 
@@ -2245,7 +2201,13 @@
     function updateMatrixNote() {
       if (!matrixNoteReady) return;
       const extra = { loading: '，🚧 特殊状态读取中...', failed: '，⚠️ 特殊状态读取失败' }[specialStatusState] || '';
-      setMatrixNote(`这个月 ${matrixRecords.length} 条借用${extra}`);
+      // 例常活动（应用中心）不算进借用笔数；场地编号对不上的画不出来，要提醒
+      const routine = matrixRecords.filter(r => r.例常);
+      const known = new Set(venueOptions.map(v => String(v.code || '').trim()));
+      const lost = known.size ? Array.from(new Set(routine.map(r => r.场地).filter(v => !known.has(v)))) : [];
+      const routineText = routine.length ? `，例常活动 ${routine.length} 条` : '';
+      const lostText = lost.length ? `，⚠️ 例常活动的场地找不到：${lost.join('、')}（请到应用中心改编号）` : '';
+      setMatrixNote(`这个月 ${matrixRecords.length - routine.length} 条借用${routineText}${lostText}${extra}`);
     }
 
     // silent = 写入后的背景刷新：不清空画面，读取中照样可以看
@@ -2526,7 +2488,7 @@
         date >= from && date <= to && (!recurOn || recurSelectedWeekdays.has(isoDow(date)));
       const items = isStatus
         ? specialStatusAll.filter(x => inRange(x.venueCode, x.date))
-        : matrixRecords.filter(r => inRange(r.场地, r.使用日期));
+        : matrixRecords.filter(r => !r.例常 && inRange(r.场地, r.使用日期)); // 例常活动在应用中心，这里不能删
       return { isStatus, items, outside };
     }
 
@@ -2709,6 +2671,17 @@
       recs.forEach(r => {
         const block = document.createElement('div');
         block.className = 'am-rec-block';
+        if (r.例常) {
+          // 学会的例常活动：从应用中心读来，只能看
+          block.innerHTML = `
+          <div class="fw-bold mb-1">${escapeHtml(r.活动)}</div>
+          <div class="small"><span class="text-secondary">🕒 时间：</span><b class="text-danger">${escapeHtml(recordTimeText(r))}</b></div>
+          <div class="small"><span class="text-secondary">🏢 单位：</span>${escapeHtml(r.单位)}</div>` +
+            (r.备注 ? `<div class="small"><span class="text-secondary">💬 备注：</span>${escapeHtml(r.备注)}</div>` : '') +
+            '<div class="small text-muted mt-1">要改请到「联课处应用中心 › 例常场地」' + (r.延长 ? '，延长到几点请到「学会申请」' : '') + '。</div>';
+          body.appendChild(block);
+          return;
+        }
         block.innerHTML = `
           <div class="fw-bold mb-1">${escapeHtml(r.活动) || '（无活动名称）'}</div>
           <div class="small"><span class="text-secondary">🕒 时间：</span><b class="text-danger">${escapeHtml(recordTimeText(r))}</b></div>
@@ -2782,8 +2755,9 @@
         else moveToCell(venueCode, dateIso);
         return;
       }
-      const recs = matrixRecordIndex.get(dateIso + '|' + venueCode) || [];
-      if (recs.length === 0) showToast('这一格没有借用，请先点要移动的那一笔', 'info');
+      const all = matrixRecordIndex.get(dateIso + '|' + venueCode) || [];
+      const recs = all.filter(r => !r.例常);
+      if (recs.length === 0) showToast(all.length ? '例常活动不能在这里移动，请到「联课处应用中心 › 例常场地」改' : '这一格没有借用，请先点要移动的那一笔', 'info');
       else if (recs.length === 1) pickMoveItem(recs[0], venueCode);
       else openMatrixCellModal(venueCode, dateIso);
     }
@@ -3051,7 +3025,7 @@
       form.addEventListener('click', () => requestAnimationFrame(updateMatrixSelectionHighlight));
     })();
   </script>
-<footer class="sitefoot noprint">© <?= year ?> 循人中学 · <?= name ?> · v<?= ver ?></footer>
+<footer class="sitefoot noprint">所有修改都从这个网页做，请不要直接改试算表（分页都锁住了）。出问题时把画面截图发给维护的人。<br>© <?= year ?> 循人中学 · <?= name ?> · v<?= ver ?></footer>
 </body>
 
 </html>

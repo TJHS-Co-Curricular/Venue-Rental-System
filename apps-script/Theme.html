@@ -1,28 +1,30 @@
 <style>
   /* ===== 共用颜色、字体（每个网页的 <head> 在 Bootstrap 之后 include_('Theme')）=====
      照全局规范 70-web-ui.md：颜色变量用固定名字，三段深色模式，组件里不写死颜色（测试会扫）。
-     本项目主色是蓝色（--accent）；下面「本项目」那一段是场地系统自己的颜色（假期黄、周日红…）。
+     主色是校蓝（--accent），跟联课处其它系统同一份颜色值（维护者定 2027-01-01）；下面「本项目」那一段是场地系统自己的颜色（假期黄、周日红…）。
      单位、特殊状态的颜色是资料（来自《系统设定》），不在这里，深色模式也不变。 */
   :root {
-    --bg: #f6f7fb; --surface: #ffffff; --surface-2: #f4f6fa; --surface-3: #e9ecef;
-    --line: #dde3ea; --line-2: #eef1f5; --line-strong: #c7ced9; --line-input: #ced4da;
-    --text: #1f2733; --text-2: #334155; --muted: #64748b; --faint: #94a3b8;
-    --accent: #2f6fed; --accent-soft: #eaf2ff; --accent-ink: #1f4fb8; --on-accent: #ffffff;
+    --bg: #f5f7fa; --surface: #ffffff; --surface-2: #f4f6f9; --surface-3: #e9ecef;
+    --line: #dfe5ec; --line-2: #eef1f5; --line-strong: #c7ced9; --line-input: #ced4da;
+    --text: #17212b; --text-2: #3b4652; --muted: #5b6876; --faint: #8a96a3;
+    --accent: #1f4e79; --accent-soft: #e8f0f8; --accent-ink: #2d6aa3; --accent-hover: #173d60; --on-accent: #ffffff;
     --good: #198754; --warn: #b45309; --bad: #dc3545;
     --good-soft: #d1e7dd; --warn-soft: #fffbeb; --bad-soft: #fbe9e7;
     --good-line: #a3cfbb; --good-ink: #0f5132; --warn-strong: #d97706; --warn-ink: #92400e; --bad-strong: #dc2626; --bad-ink: #c0392b;
-    --hover: #f5f8ff; --focus: #4a8fd1;
+    --hover: #f5f9fd; --focus: #4a8fd1;
     --radius: 10px; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.06);
     --dur-fast: 120ms; --dur: 200ms; --dur-slow: 400ms;
     --font: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", -apple-system, "Segoe UI", system-ui, sans-serif;
     --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    /* 顶栏（深色模式也一样是深蓝） */
+    --bar-bg: #12304d; --bar-text: #d6e2ee; --bar-muted: #9fb3c8; --seal: #b3302a; --bar-gold: #d9b15a;
     /* 本项目 */
-    --select: #0d6efd; --select-deep: #052c65;          /* 管理端矩阵蓝框、选中的分页 */
-    --sel-soft: #eef3ff; --sel-strong: #dbe7ff;         /* 选中的行 / 列淡底 */
+    --select: #1f4e79; --select-deep: #12304d; --select-tint: rgba(31, 78, 121, .2);   /* 管理端矩阵蓝框、选中的分页 */
+    --sel-soft: #eef4fa; --sel-strong: #d7e5f2;         /* 选中的行 / 列淡底 */
     --weekend-bg: #fafbfd;                               /* 周末格子 */
     --sun-bg: #fff5f6; --sun-head: #ffe4e8; --sun-ink: #c0284a;   /* 星期日 */
     --holiday-tint: #fff59d; --holiday-head: #fde047; --holiday-ink: #854d0e; --holiday-line: #eab308;
-    --today-tint: #eaf2ff;
+    --today-tint: #e8f0f8;
     --unit-default: #dbeafe; --unit-default-hover: #bfdbfe; --unit-default-ink: #1e40af;  /* 单位没设颜色 */
     --disabled-bg: #f1f2f5; --disabled-ink: #b6bcc7;
     --now-line: #e6483c;
@@ -34,12 +36,12 @@
       --bg: #0f1720; --surface: #16212c; --surface-2: #1b2733; --surface-3: #223140;
       --line: #2b3a49; --line-2: #223140; --line-strong: #3a4b5c; --line-input: #3a4b5c;
       --text: #e3e9ef; --text-2: #c2ccd6; --muted: #93a1ae; --faint: #6f7d8a;
-      --accent: #5b8ff2; --accent-soft: #1b3047; --accent-ink: #8ec1ef; --on-accent: #ffffff;
+      --accent: #3f7fbf; --accent-soft: #1b3047; --accent-ink: #8ec1ef; --accent-hover: #3570ab; --on-accent: #ffffff;
       --good: #75b798; --warn: #f0b35a; --bad: #ea868f;
       --good-soft: #173a27; --warn-soft: #3b3215; --bad-soft: #45201d;
       --good-line: #2e6b4c; --good-ink: #a3cfbb; --warn-strong: #f0b35a; --warn-ink: #e8c063; --bad-strong: #f2948b; --bad-ink: #f2948b;
       --hover: #1d2c3b; --focus: #8ec1ef; --shadow: 0 1px 2px rgba(0,0,0,.3);
-      --select: #6ea8fe; --select-deep: #9ec5fe; --sel-soft: #1d2c44; --sel-strong: #24406a;
+      --select: #3f7fbf; --select-deep: #9ec5fe; --select-tint: rgba(142, 193, 239, .25); --sel-soft: #1d2c44; --sel-strong: #24406a;
       --weekend-bg: #18232e; --sun-bg: #2e1c22; --sun-head: #4a2028; --sun-ink: #f29bb0;
       --holiday-tint: #4d4714; --holiday-head: #6b5e0e; --holiday-ink: #fde68a; --holiday-line: #a68a1a;
       --today-tint: #1b3047;
@@ -53,12 +55,12 @@
     --bg: #0f1720; --surface: #16212c; --surface-2: #1b2733; --surface-3: #223140;
     --line: #2b3a49; --line-2: #223140; --line-strong: #3a4b5c; --line-input: #3a4b5c;
     --text: #e3e9ef; --text-2: #c2ccd6; --muted: #93a1ae; --faint: #6f7d8a;
-    --accent: #5b8ff2; --accent-soft: #1b3047; --accent-ink: #8ec1ef; --on-accent: #ffffff;
+    --accent: #3f7fbf; --accent-soft: #1b3047; --accent-ink: #8ec1ef; --accent-hover: #3570ab; --on-accent: #ffffff;
     --good: #75b798; --warn: #f0b35a; --bad: #ea868f;
     --good-soft: #173a27; --warn-soft: #3b3215; --bad-soft: #45201d;
     --good-line: #2e6b4c; --good-ink: #a3cfbb; --warn-strong: #f0b35a; --warn-ink: #e8c063; --bad-strong: #f2948b; --bad-ink: #f2948b;
     --hover: #1d2c3b; --focus: #8ec1ef; --shadow: 0 1px 2px rgba(0,0,0,.3);
-    --select: #6ea8fe; --select-deep: #9ec5fe; --sel-soft: #1d2c44; --sel-strong: #24406a;
+    --select: #3f7fbf; --select-deep: #9ec5fe; --select-tint: rgba(142, 193, 239, .25); --sel-soft: #1d2c44; --sel-strong: #24406a;
     --weekend-bg: #18232e; --sun-bg: #2e1c22; --sun-head: #4a2028; --sun-ink: #f29bb0;
     --holiday-tint: #4d4714; --holiday-head: #6b5e0e; --holiday-ink: #fde68a; --holiday-line: #a68a1a;
     --today-tint: #1b3047;
@@ -66,6 +68,21 @@
     --disabled-bg: #1b2733; --disabled-ink: #4f5d6b;
     --special-tint: rgba(230, 126, 34, 0.22);
     color-scheme: dark;
+  }
+  /* 📺 电视看板照旧的颜色（维护者定 2027-01-01：电视看板不动），<html data-skin="tv"> */
+  :root[data-skin="tv"] {
+    --bg: #f6f7fb; --surface-2: #f4f6fa; --line: #dde3ea; --text: #1f2733; --text-2: #334155; --muted: #64748b; --faint: #94a3b8;
+    --accent: #2f6fed; --accent-soft: #eaf2ff; --accent-ink: #1f4fb8; --today-tint: #eaf2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root[data-skin="tv"]:not([data-theme="light"]) {
+    --bg: #0f1720; --surface-2: #1b2733; --line: #2b3a49; --text: #e3e9ef; --text-2: #c2ccd6; --muted: #93a1ae; --faint: #6f7d8a;
+    --accent: #5b8ff2; --accent-soft: #1b3047; --accent-ink: #8ec1ef; --today-tint: #1b3047;
+    }
+  }
+  :root[data-skin="tv"][data-theme="dark"] {
+    --bg: #0f1720; --surface-2: #1b2733; --line: #2b3a49; --text: #e3e9ef; --text-2: #c2ccd6; --muted: #93a1ae; --faint: #6f7d8a;
+    --accent: #5b8ff2; --accent-soft: #1b3047; --accent-ink: #8ec1ef; --today-tint: #1b3047;
   }
   /* 打印一律亮色 */
   @media print {
@@ -79,15 +96,55 @@
   :root, [data-bs-theme] {
     --bs-body-bg: var(--bg); --bs-body-color: var(--text); --bs-border-color: var(--line);
     --bs-secondary-color: var(--muted); --bs-tertiary-bg: var(--surface-2);
+    --bs-link-color: var(--accent-ink); --bs-link-hover-color: var(--accent);
   }
   body { font-family: var(--font); }
   .modal-content, .card, .dropdown-menu, .popover, .toast { background-color: var(--surface); color: var(--text); }
   .form-control, .form-select { background-color: var(--surface); color: var(--text); border-color: var(--line-input); }
   .form-control:disabled, .form-control[readonly] { background-color: var(--surface-3); }
-  /* 右上角「自动 / 亮 / 暗」 */
-  .theme-btn { font: inherit; font-size: 13px; line-height: 1.2; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line-strong);
-    background: var(--surface); color: var(--text); cursor: pointer; white-space: nowrap; transition: border-color var(--dur-fast); }
-  .theme-btn:hover { border-color: var(--accent); }
+  /* ===== 跟联课处其它系统同一个样子（维护者定 2027-01-01）：顶栏、卡片、按钮、分页 =====
+     顶栏的写法照 CCA-Routine-Activity-Attendance/apps-script/Theme.html；内容由 Code.gs 的 appBar_() 产生 */
+  .appbar { display: flex; align-items: stretch; gap: 18px; padding: 0 16px; min-height: 52px; background: var(--bar-bg); color: var(--bar-text); font-size: 14px; }
+  .appbar .brand { display: flex; align-items: center; gap: 10px; color: var(--on-accent); font-weight: 700; font-size: 15px; white-space: nowrap; text-decoration: none; padding: 8px 0; }
+  .appbar .links { display: flex; align-items: stretch; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .appbar .links::-webkit-scrollbar { display: none; }
+  .appbar .links a { color: var(--bar-text); text-decoration: none; padding: 0 12px; display: flex; align-items: center; white-space: nowrap; border-top: 3px solid transparent; border-bottom: 3px solid transparent; }
+  .appbar .links a:hover { color: var(--on-accent); background: rgba(255,255,255,.05); }
+  .appbar .links a.on { color: var(--on-accent); font-weight: 700; border-bottom-color: var(--bar-gold); }
+  .appbar .ver { align-self: center; border: 1px solid rgba(255,255,255,.18); border-radius: 4px; padding: 0 5px; font-size: 11px; color: var(--bar-muted); }
+  .appbar .seal { width: 34px; height: 34px; border-radius: 5px; background: var(--seal); color: var(--on-accent); display: grid; place-items: center; font-size: 12px; font-weight: 900; line-height: 1.05; text-align: center;
+                  box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), inset 0 0 0 4px var(--seal); }
+  .appbar .hd { align-self: center; color: var(--bar-text); background: transparent; border: 1px solid rgba(255,255,255,.22); border-radius: 6px; padding: 2px 9px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .appbar .hd:hover { background: rgba(255,255,255,.1); }
+  @media (max-width: 760px) {
+    .appbar { flex-wrap: wrap; gap: 0 12px; padding: 0 10px; }
+    .appbar .links { order: 3; flex-basis: 100%; margin: 0 -10px; padding: 0 4px; border-top: 1px solid rgba(255,255,255,.08); min-height: 42px; }
+    .appbar .ver { margin-left: auto; }
+  }
+  @media print { .appbar { display: none !important; } }
+  .card { --bs-card-border-color: var(--line); --bs-card-border-radius: 12px; --bs-card-inner-border-radius: 11px; --bs-card-cap-bg: var(--surface); --bs-card-bg: var(--surface); }
+  .card > .card-header { color: var(--accent-ink); }
+  .table { --bs-table-bg: transparent; }
+  .card.shadow-sm { box-shadow: var(--shadow) !important; }
+  .btn { --bs-btn-border-radius: 8px; }
+  .btn-sm { --bs-btn-border-radius: 7px; }
+  .btn-primary { --bs-btn-bg: var(--accent); --bs-btn-border-color: var(--accent); --bs-btn-color: var(--on-accent);
+    --bs-btn-hover-bg: var(--accent-hover); --bs-btn-hover-border-color: var(--accent-hover); --bs-btn-active-bg: var(--accent-hover); --bs-btn-active-border-color: var(--accent-hover);
+    --bs-btn-disabled-bg: var(--accent); --bs-btn-disabled-border-color: var(--accent); }
+  .btn-outline-primary, .btn-outline-secondary { --bs-btn-bg: var(--surface); --bs-btn-color: var(--text-2); --bs-btn-border-color: var(--line-strong);
+    --bs-btn-hover-bg: var(--hover); --bs-btn-hover-color: var(--accent-ink); --bs-btn-hover-border-color: var(--accent);
+    --bs-btn-active-bg: var(--accent-soft); --bs-btn-active-color: var(--accent-ink); --bs-btn-active-border-color: var(--accent);
+    --bs-btn-disabled-color: var(--faint); --bs-btn-disabled-border-color: var(--line); }
+  .bg-primary { background-color: var(--accent) !important; }
+  .text-primary { color: var(--accent-ink) !important; }
+  .form-control:focus, .form-select:focus { border-color: var(--focus); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .form-check-input:checked { background-color: var(--accent); border-color: var(--accent); }
+  .nav-tabs { --bs-nav-tabs-border-color: var(--line); gap: 4px; }
+  .nav-tabs .nav-link { border: 0; border-bottom: 3px solid transparent; padding: 8px 12px; color: var(--text-2); background: transparent; }
+  .nav-tabs .nav-link:hover { color: var(--accent-ink); }
+  .nav-tabs .nav-link.active { border-bottom-color: var(--accent); color: var(--accent-ink); background: transparent; font-weight: 700; }
+  a { color: var(--accent-ink); }
+  a:hover { color: var(--accent); }
   /* 页脚：© 年份 循人中学 · 程序名 · v版本号 */
   .sitefoot { color: var(--faint); font-size: 12px; padding: 10px 16px 14px; text-align: center; }
   .sitefoot.corner { position: fixed; right: 10px; bottom: 4px; padding: 0; font-size: 11px; opacity: .75; pointer-events: none; z-index: 5; }
@@ -122,6 +179,13 @@ function vrHolidayDays(holidays, year, month) {
 function vrDate(iso) {
   var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
   return m ? m[3] + '.' + m[2] + '.' + m[1] : String(iso || '');
+}
+// 同一个单位？学会（字母开头）只看代码（「C05-某某」「C05 某某」都认）：应用中心改了名称，旧记录照样对得上
+function vrSameUnit(a, b) {
+  a = String(a || '').trim(); b = String(b || '').trim();
+  if (a === b) return true;
+  const code = (u) => /^[A-Za-z]/.test(u) ? (/^[A-Za-z]+\s*\d+/.exec(u) || [u.split('-')[0]])[0].replace(/\s+/g, '').toUpperCase() : '';
+  return !!code(a) && code(a) === code(b);
 }
 function vrDateIn(text) {
   var m = /^\s*(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})\s*$/.exec(String(text || ''));

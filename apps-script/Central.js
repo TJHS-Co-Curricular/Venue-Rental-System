@@ -17,6 +17,8 @@ const APP_PERM_CODE = "venue";
 /** 认得的应用中心「共用格式版本」 */
 const CENTRAL_FORMAT = 1;
 const CENTRAL_PROP = "CENTRAL_PERM_URL";
+const CENTRAL_LAST_SECONDS = 21600; // 读不到时，最近一次的资料最多用 6 小时（CacheService 的上限）
+const CLUBS_TTL = 300; // 秒：学会名单，约 5 分钟后生效，跟其它系统一样（维护者定 2027-01-01）
 const CENTRAL_TTL = 60; // 秒：在应用中心改了，最多 1 分钟后生效（维护者定 2026-12-18，取代「立即生效」）
 
 function centralId_(url) {
@@ -46,13 +48,13 @@ function centralParse_(values, code) {
   return out;
 }
 
-/** 一页的值 → [{标题: 文字}]；少了要用的栏就抛错 */
-function centralRows_(sheet, heads) {
+/** 一页的值 → [{标题: 文字}]；少了要用的栏就抛错。from = 谁的分页（错误消息用） */
+function centralRows_(sheet, heads, from) {
   const text = (x) => String(x === null || x === undefined ? "" : x).trim();
   const values = sheet.getDataRange().getValues();
   const head = (values[0] || []).map(text);
   heads.forEach((h) => {
-    if (head.indexOf(h) < 0) throw new Error("应用中心的「" + sheet.getName() + "」分页没有「" + h + "」这一栏");
+    if (head.indexOf(h) < 0) throw new Error((from || "应用中心") + "的「" + sheet.getName() + "」分页没有「" + h + "」这一栏");
   });
   return values.slice(1).map((r) => {
     const o = {};
@@ -124,6 +126,111 @@ function centralProblemHtml_() {
   } catch (e) {
     return "<p>⚠️ 现在读不到联课处应用中心，只有系统账号能进入：" + escapeHtmlServer_(e && e.message ? e.message : e) + "</p>";
   }
+}
+
+/**
+ * 读别的系统的资料，缓存 1 分钟（跟权限一样；ttl 可以另外给）；另外留一份「最近一次」6 小时。
+ * useLast = 读不到时可以用最近一次的（只给显示用）；不然读不到就抛错
+ */
+function centralCached_(name, url, producer, useLast, ttl) {
+  const key = configCacheKey_(name + ":" + centralId_(url));
+  let cache = null;
+  try {
+    cache = CacheService.getScriptCache();
+    const hit = cache.get(key);
+    if (hit) return JSON.parse(hit);
+  } catch (e) {
+    cache = null;
+  }
+  let data;
+  try {
+    data = producer();
+  } catch (e) {
+    const last = useLast && cache ? cache.get(key + ":last") : null;
+    if (!last) throw e;
+    return JSON.parse(last);
+  }
+  if (cache) {
+    try {
+      const text = JSON.stringify(data);
+      cache.put(key, text, ttl || CENTRAL_TTL);
+      cache.put(key + ":last", text, CENTRAL_LAST_SECONDS);
+    } catch (e) {
+      // 太大放不进缓存就每次直接读
+    }
+  }
+  return data;
+}
+
+// ==================== 🏢 借用单位 ====================
+
+/** 学会（字母开头）才从应用中心读；行政单位（数字开头）应用中心没有，照用《系统设定》 */
+function isClubUnit_(unit) {
+  return /^[A-Za-z]/.test(String(unit || "").trim());
+}
+
+/** 应用中心「学会」分页 → [[代码, 学会名称, 使用中?]]。读不到会抛错 */
+function centralClubs_(useLast) {
+  const url = centralUrl_();
+  return centralCached_("clubs", url, () => {
+    const sheet = centralOpen_(url).getSheetByName("学会");
+    if (!sheet) throw new Error("应用中心没有「学会」分页");
+    return centralRows_(sheet, ["代码", "学会名称", "状态"])
+      .filter((r) => r["代码"])
+      .map((r) => [r["代码"], r["学会名称"], r["状态"] === "使用中"]);
+  }, useLast, CLUBS_TTL);
+}
+
+/**
+ * 单位下拉选项 = 《系统设定》的行政单位 + 应用中心「使用中」的学会（维护者定 2027-01-01，R-CL-05）。
+ * 《系统设定》里的学会，应用中心有同一个代码的就不用本系统那一份；应用中心没有的照样列出来。
+ * 没接上、读不到 = 照用《系统设定》（名单只是选项，不影响权限和借用检查）
+ */
+function getUnitList_() {
+  const local = getUnitsFromSheet_();
+  if (!centralUrl_()) return local;
+  let clubs;
+  try {
+    clubs = centralClubs_(true);
+  } catch (e) {
+    console.error("读不到应用中心的学会名单：" + (e && e.message ? e.message : e));
+    return local;
+  }
+  const codes = new Set(clubs.map((c) => unitCode_(c[0])));
+  return local
+    .filter((u) => !(isClubUnit_(u) && codes.has(unitCode_(u))))
+    .concat(clubs.filter((c) => c[2]).map((c) => c[0] + "-" + c[1]))
+    .sort();
+}
+
+/**
+ * 系统设定「单位」分页：应用中心已经有的学会（含停用的）不列，只列本系统自己要管的（维护者定 2027-01-01，R-CL-06）。
+ * 藏起来的照样留在《系统设定》里（退回不用应用中心时还在）。没接上、读不到 = 全部列出来
+ * 回传 { shown: [行], hidden: [行], clubs: [[代码, 名称, 使用中?]] }
+ */
+function splitUnitRows_(rows) {
+  let clubs = [];
+  if (centralUrl_()) {
+    try {
+      clubs = centralClubs_(true);
+    } catch (e) {
+      console.error("读不到应用中心的学会名单：" + (e && e.message ? e.message : e));
+    }
+  }
+  const codes = new Set(clubs.map((c) => unitCode_(c[0])));
+  const central = (r) => isClubUnit_(r.name) && codes.has(unitCode_(r.name));
+  return { shown: rows.filter((r) => !central(r)), hidden: rows.filter(central), clubs: clubs };
+}
+
+/** 检查授权那一行：几个学会、几个行政单位、本系统自己加的学会 */
+function unitReport_() {
+  const clubs = centralClubs_(false);
+  const codes = new Set(clubs.map((c) => unitCode_(c[0])));
+  const local = getUnitsFromSheet_();
+  const own = local.filter(isClubUnit_);
+  const extra = own.filter((u) => !codes.has(unitCode_(u)));
+  return "✔ 单位：应用中心的学会 " + clubs.filter((c) => c[2]).length + " 个、本系统的行政单位 " + (local.length - own.length) + " 个" +
+    (extra.length ? "、本系统自己加的学会 " + extra.length + " 个（应用中心没有）：" + extra.join("、") : "");
 }
 
 // ==================== 🔒 年份锁 ====================

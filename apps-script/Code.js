@@ -33,7 +33,7 @@ function doGet(e) {
 
   const publicPage = PUBLIC_PAGES[page];
   if (publicPage) {
-    return withFavicon_(renderPage_(publicPage.file), publicPage.favicon)
+    return withFavicon_(renderPage_(publicPage.file, page), publicPage.favicon)
       .setTitle(publicPage.title)
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
@@ -44,15 +44,16 @@ function doGet(e) {
   const userEmail = Session.getActiveUser().getEmail();
   if (!checkAdminWhitelist_(userEmail)) {
     return withFavicon_(HtmlService.createHtmlOutput(
-      '<!DOCTYPE html><html><head><meta charset="utf-8">' + include_("Theme") +
+      '<!DOCTYPE html><html><head><meta charset="utf-8">' + include_("Theme") + include_("Account") +
         "<style>.deny{max-width:640px;margin:60px auto;padding:0 16px;text-align:center;color:var(--text)}" +
         ".deny h2{color:var(--bad);font-weight:700}.deny b{color:var(--accent-ink)}.deny .hint{color:var(--muted);font-size:13px;margin-top:30px}</style>" +
-        '</head><body style="background:var(--bg)"><div class="deny">' +
+        '</head><body style="background:var(--bg)">' + appBar_("") + '<div class="deny">' +
         "<h2>🔒 访问被拒绝</h2>" +
         "<p style='margin-top:20px;font-size:15px;'>您的谷歌账户：<b>" +
         escapeHtmlServer_(userEmail || "无法获取/未登录") +
         "</b> 不在管理员白名单中。</p>" +
         centralProblemHtml_() +
+        "<div data-account-help></div>" +
         "<p class='hint'>※ 若您拥有管理权限，请联系系统拥有者在" +
         (centralUrl_() ? "「联课处应用中心 › 权限」" : "「⚙️ 系统设定」的管理员名单") + "里加上您的账号。</p>" +
         "</div>" + pageFooter_() + "</body></html>",
@@ -63,19 +64,20 @@ function doGet(e) {
 
   // ⚙️ 系统设定页面（场地、单位、管理员、假期、特殊状态种类），一样要先过上面的白名单
   if (page === "settings") {
-    return withFavicon_(renderPage_("Settings"))
+    return withFavicon_(renderPage_("Settings", "settings"))
       .setTitle("系统设定 · 场地借用系统")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
 
-  return withFavicon_(renderPage_("Admin"))
+  return withFavicon_(renderPage_("Admin", "admin"))
     .setTitle("场地借用管理系统")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 // 页面模板：每页都有页脚「© 年份 循人中学 · 程序名 · v版本号」，版本号读 Config.gs
-function renderPage_(file) {
+function renderPage_(file, page) {
   const t = HtmlService.createTemplateFromFile(file);
+  t.bar = page === "tv" ? "" : appBar_(page);
   t.ver = APP_VERSION;
   t.year = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy"); // 打开网页时的年份，每年自动更新
   t.name = APP_NAME;
@@ -85,6 +87,39 @@ function renderPage_(file) {
 /** 模板里用：<?!= include_('Theme'); ?>（共用颜色、深色模式、主题切换） */
 function include_(file) {
   return HtmlService.createHtmlOutputFromFile(file).getContent();
+}
+
+/**
+ * 顶栏（跟联课处其它系统一样，维护者定 2027-01-01）：印章 + 系统名、页面链接、版本、主题切换。
+ * 「借用管理」「系统设定」只给管理员看到；没登入、不在名单的人只有日历和总表。
+ * 这里只决定显示什么，能不能进去由 doGet 再检查一次
+ */
+function appBar_(page) {
+  const url = getWebAppUrl() || MENU_WEB_APP_URL;
+  const email = String(Session.getActiveUser().getEmail() || "").trim();
+  const isAdmin = page === "admin" || page === "settings" || checkAdminWhitelist_(email);
+  const links = [["view", "日历", "?page=view"], ["table", "总表", "?page=table"]].concat(
+    isAdmin ? [["admin", "借用管理", ""], ["settings", "系统设定", "?page=settings"]] : [],
+  );
+  const a = (l) =>
+    '<a href="' + escapeHtmlServer_(url + l[2]) + '" target="_top"' + (l[0] === page ? ' class="on" aria-current="page"' : "") + ">" + l[1] + "</a>";
+  // 顶栏右边的账号由 Account.html 画（维护者定 2027-01-01）；没登入、不是学校账号就拿不到邮箱 → 显示「没登入」
+  return '<nav class="appbar noprint" aria-label="主选单" data-me="' + escapeHtmlServer_(accountLabel_(email)) + '" data-role="' + (isAdmin ? "管理员" : email ? "只能查看" : "") + '" data-guest="只能查看">' +
+    '<a class="brand" href="' + escapeHtmlServer_(url + (isAdmin ? "" : "?page=table")) + '" target="_top">' +
+    '<span class="seal" aria-hidden="true">场<br>地</span>' + escapeHtmlServer_(APP_NAME) + "</a>" +
+    '<div class="links">' + links.map(a).join("") + "</div>" +
+    '<span class="ver" title="系统版本">v' + APP_VERSION + "</span>" +
+    '<button type="button" class="hd" id="themeBtn">🌓 自动</button></nav>';
+}
+
+/** 现在的账号：姓名(电邮)；通讯录查不到只写电邮，出错不挡网页（姓名快取 6 小时） */
+function accountLabel_(email) {
+  if (!email) return "";
+  let name = "";
+  try {
+    name = directoryLookup_(email.toLowerCase());
+  } catch (e) {}
+  return name ? name + "(" + email + ")" : email;
 }
 
 function pageFooter_() {
@@ -1262,7 +1297,7 @@ function getTvBoardWeekData_() {
       }),
     );
 
-    const weekRecords = readRecordsForRange_(weekStart, weekEnd).filter(
+    const weekRecords = readRecordsForRange_(weekStart, weekEnd).concat(routineShow_(weekStart, weekEnd)).filter(
       function (r) {
         return venueCodeSet.has(r["场地"]);
       },
@@ -1506,8 +1541,10 @@ function formatRowTimeDisplay_(headers, row) {
 // 读一张月份工作表，建成「场地|日期」→ 既有借用时段 的索引（每个月份只读一次，
 // 不再像以前那样每个"日期 × 场地"组合都重新读一次整张表）。
 // 工作表不存在时回传空索引——扫描冲突的过程中不会顺手建出空白的月份工作表。
+// 学会的例常活动（应用中心，Routine.gs）也算已经有人用。
 function buildMonthConflictIndex_(monthKey) {
   const index = new Map();
+  routineAddToIndex_(index, monthKey);
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(monthKey);
   if (!sheet) return index;
   const lastRow = sheet.getLastRow();
@@ -1539,19 +1576,27 @@ function buildMonthConflictIndex_(monthKey) {
 
 // 区间重叠判定：newStart < existingEnd 且 existingStart < newEnd；excludeId 用于编辑时排除自己
 // excludeId 可以是单一 ID，也可以是一组 ID 的 Set（整批修改时排除整批旧记录）
-function findConflictInIndex_(index, venueCode, dateString, range, excludeId) {
+// unit = 这次借用的单位：学会借自己例常活动正在用的课室不算冲突
+function findConflictInIndex_(index, venueCode, dateString, range, excludeId, unit) {
   const excluded =
     excludeId instanceof Set ? excludeId : excludeId ? new Set([String(excludeId)]) : null;
   const list = index.get(String(venueCode).trim() + "|" + dateString) || [];
   for (let i = 0; i < list.length; i++) {
     const r = list[i];
     if (excluded && excluded.has(r.id)) continue;
+    if (r.routineUnit && unitCode_(r.routineUnit) === unitCode_(unit)) continue;
     if (range.start < r.end && r.start < range.end) return r;
   }
   return null;
 }
 
 function conflictMessage_(venueCode, dateString, conflict, isEdit) {
+  if (conflict.routineUnit) {
+    return (
+      `⛔ 场地时段冲突：【${venueCode}】在 ${showDate_(dateString)} 是「${conflict.routineUnit}」例常活动的场地` +
+      `（${conflict.display}${conflict.extended ? "，已批准延长联课" : ""}），时间重叠，请修改时间或更换场地。例常活动的场地要到「联课处应用中心 › 例常场地」改${conflict.extended ? "，延长到几点要到「学会申请」改" : ""}。`
+    );
+  }
   return (
     `⛔ 场地时段冲突：【${venueCode}】在 ${showDate_(dateString)} 已有借用记录「${conflict.event}」` +
     `（${conflict.display}），与本次${isEdit ? "修改后" : "提交"}的时间重叠，请修改时间或更换场地后再${isEdit ? "保存" : "提交"}。`
@@ -1615,7 +1660,7 @@ function createRecord(record) {
       const index = buildMonthConflictIndex_(monthKey);
       monthDates.forEach((dateString) => {
         venues.forEach((venueCode) => {
-          const conflict = findConflictInIndex_(index, venueCode, dateString, range, null);
+          const conflict = findConflictInIndex_(index, venueCode, dateString, range, null, input.unit);
           if (conflict) throw new Error(conflictMessage_(venueCode, dateString, conflict, false));
         });
       });
@@ -1786,7 +1831,7 @@ function updateRecord(id, record, monthHint, expected) {
 
     // 🚧 冲突检查（排除自己原本这一笔）
     const targetMonth = useDate.substring(0, 7);
-    const conflict = findConflictInIndex_(buildMonthConflictIndex_(targetMonth), venueCode, useDate, range, id);
+    const conflict = findConflictInIndex_(buildMonthConflictIndex_(targetMonth), venueCode, useDate, range, id, input.unit);
     if (conflict) throw new Error(conflictMessage_(venueCode, useDate, conflict, true));
 
     const rec = {
@@ -1905,7 +1950,7 @@ function updateBatch(timestamp, expectedList, record) {
       const index = buildMonthConflictIndex_(monthKey);
       monthDates.forEach((dateString) => {
         venues.forEach((venueCode) => {
-          const conflict = findConflictInIndex_(index, venueCode, dateString, range, oldIds);
+          const conflict = findConflictInIndex_(index, venueCode, dateString, range, oldIds, input.unit);
           if (conflict) throw new Error(conflictMessage_(venueCode, dateString, conflict, true));
         });
       });
@@ -2018,7 +2063,7 @@ function moveBatch(timestamp, expectedList, anchorId, venueCode, useDate) {
       const month = date.substring(0, 7);
       if (!indexes.has(month)) indexes.set(month, buildMonthConflictIndex_(month));
       const conflict =
-        findConflictInIndex_(indexes.get(month), venue, date, range, movingIds) ||
+        findConflictInIndex_(indexes.get(month), venue, date, range, movingIds, r.obj["单位"]) ||
         findConflictInIndex_(taken, venue, date, range, null);
       if (conflict) throw new Error(conflictMessage_(venue, date, conflict, true) + "整批都没有移动。");
       const key = venue + "|" + date;
